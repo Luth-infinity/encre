@@ -7,7 +7,7 @@ import { join } from 'path'
 import { z } from 'zod'
 import type { Commande, Diff, Evenement, Fenetre, Humeur, Limites, Mode, Outil, PieceJointe, Projet, Reponse } from '@shared/types'
 import { cheminClaude, noterConnexion } from './claude'
-import { avatarActif, dossierActif } from './comptes'
+import { actif, avatarActif, compteDu, dossierDu, rapatrierSession } from './comptes'
 import * as fils from './fils'
 import { journal } from './journal'
 import { CATALOGUE, connecterOutil, envDuProjet, serveursDuProjet } from './outils'
@@ -175,14 +175,14 @@ type Choix = { modele?: string; effort?: EffortLevel }
  * garde Opus et une demande simple baisse seulement l'effort ; monter de
  * Sonnet à Opus reste permis (mieux vaut payer le cache qu'une réponse à côté).
  */
-async function choisirModele(projet: Projet, texte: string, pieces: number, chaud: boolean): Promise<Choix> {
+async function choisirModele(projet: Projet, texte: string, pieces: number, chaud: boolean, compte: string): Promise<Choix> {
   const choix = reglages().modele
   if (choix === 'claude') return {}
   if (choix !== 'auto') return { modele: choix }
   const avant = projet.niveau ?? null
   // La réponse précédente aide Haiku à voir si la demande poursuit un travail en cours.
   const derniere = [...fils.fil(projet.id)].reverse().find((b) => b.type === 'ia')
-  const n = await trier(texte, pieces, avant, derniere?.type === 'ia' ? derniere.texte : null, envPropre())
+  const n = await trier(texte, pieces, avant, derniere?.type === 'ia' ? derniere.texte : null, envPropre(compte))
   if (chaud && avant === 'costaud' && n === 'rapide') {
     journal(`modèle de ${projet.nom} : opus gardé (fil de ${Math.round((projet.contexte ?? 0) / 1000)} k), effort moyen`)
     return { modele: MODELES.costaud, effort: 'medium' }
@@ -335,20 +335,20 @@ function consigne(projet: Projet): string {
 /**
  * Lancé depuis une session Claude Code (terminal, app de bureau), Encre en
  * hériterait les variables : le Claude Code enfant croit alors que l'hôte gère
- * sa connexion et échoue (« OAuth session expired »). On ne garde que
- * `CLAUDE_CONFIG_DIR`, qui choisit le compte.
+ * sa connexion et échoue (« OAuth session expired »). `CLAUDE_CONFIG_DIR`,
+ * qui choisit le compte, est toujours posé par Encre.
  */
-function envPropre(): Record<string, string> {
+function envPropre(compte = actif()): Record<string, string> {
   const env: Record<string, string> = {}
   const herite = !!process.env.CLAUDECODE
   for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined) continue
-    if (herite && /^(CLAUDE|ANTHROPIC_BASE_URL$)/.test(k) && k !== 'CLAUDE_CONFIG_DIR') continue
+    if (v === undefined || k === 'CLAUDE_CONFIG_DIR') continue
+    if (herite && /^(CLAUDE|ANTHROPIC_BASE_URL$)/.test(k)) continue
     env[k] = v
   }
-  // Le compte choisi dans Encre : son dossier de config porte sa connexion.
-  const compte = dossierActif()
-  if (compte) env.CLAUDE_CONFIG_DIR = compte
+  // Le compte du projet, pas celui affiché : son dossier de config porte sa connexion.
+  const dossier = dossierDu(compte)
+  if (dossier) env.CLAUDE_CONFIG_DIR = dossier
   // Encre a ses propres réponses proposées (`<suites>`) : le petit appel de
   // Claude Code qui prédit la suite après chaque réponse ferait doublon.
   env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = 'false'
@@ -403,6 +403,13 @@ function contenu(texte: string, pieces: PieceJointe[]): SDKUserMessage['message'
   ]
 }
 
+/** Le compte de ce projet (porté par sa racine), et sa session posée là où ce compte la cherche. */
+function compteDe(projet: Projet): string {
+  const c = compteDu(projets.racineDe(projet).compte)
+  if (projet.session) rapatrierSession(c, projet.session)
+  return c
+}
+
 export async function envoyer(projet: Projet, texte: string, sortie: Sortie, options: Options = {}): Promise<void> {
   if (tours.has(projet.id)) return
   clearTimeout(minuteurs.get(projet.id))
@@ -418,8 +425,9 @@ export async function envoyer(projet: Projet, texte: string, sortie: Sortie, opt
   sortie.humeur('reflechit')
   const chaud = !!projet.session && (projet.contexte ?? 0) > FIL_LONG && debut - projet.derniere < CACHE
   projets.modifier(projet.id, { derniere: debut })
+  const compte = compteDe(projet)
   // Le tri tourne pendant que Claude Code démarre (2 à 3 s) : il ne retarde presque rien.
-  const modele = choisirModele(projet, texte, options.pieces?.length ?? 0, chaud).catch((): Choix => ({}))
+  const modele = choisirModele(projet, texte, options.pieces?.length ?? 0, chaud, compte).catch((): Choix => ({}))
   let modeleVu: string | undefined
   const diseur =
     options.voix && sortie.audio
@@ -488,7 +496,7 @@ export async function envoyer(projet: Projet, texte: string, sortie: Sortie, opt
       settings: REGLAGES_ECO,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: consigne(projet) },
       pathToClaudeCodeExecutable: cheminClaude() ?? undefined,
-      env: { ...envPropre(), ...envDuProjet(projets.racineDe(projet)) },
+      env: { ...envPropre(compte), ...envDuProjet(projets.racineDe(projet)) },
       mcpServers: { ...serveursDuProjet(projets.racineDe(projet)), encre: outilsEncre(sortie, projet.id) },
       allowedTools: OUTILS_ENCRE,
       canUseTool: async (nom, entree, { signal, suggestions, toolUseID }): Promise<PermissionResult> => {
@@ -588,6 +596,8 @@ export async function envoyer(projet: Projet, texte: string, sortie: Sortie, opt
     if (abort.signal.aborted) diseur?.taire()
     else diseur?.terminer()
   }
+  // Session perdue pour de bon : la suivante repart neuve (de ses notes de reprise).
+  if (erreur === INTROUVABLE) projets.modifier(projet.id, { session: null })
   if (erreur?.startsWith('La connexion de Claude Code a expiré')) noterConnexion(false)
   else if (!erreur) noterConnexion(true)
   const reste = filtre.finir()
@@ -704,7 +714,7 @@ async function ranger(projet: Projet): Promise<void> {
       settings: REGLAGES_ECO,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: consigne(projet) },
       pathToClaudeCodeExecutable: cheminClaude() ?? undefined,
-      env: { ...envPropre(), ...envDuProjet(projets.racineDe(projet)) },
+      env: { ...envPropre(compteDe(projet)), ...envDuProjet(projets.racineDe(projet)) },
       mcpServers: { ...serveursDuProjet(projets.racineDe(projet)), encre: outilsEncre({ evenement: () => {}, humeur: () => {} }) },
       allowedTools: OUTILS_ENCRE,
       model: projet.modeleVu,
@@ -801,11 +811,14 @@ class FiltreSuites {
   }
 }
 
+export const LIMITE = 'Limite d’usage atteinte sur ce compte Claude.'
+export const INTROUVABLE = 'La conversation précédente est introuvable sur ce compte.'
 function traduire(brut: string): string {
   if (/not logged in|\/login|authenticat|oauth|unauthorized|invalid api key/i.test(brut)) {
     return 'La connexion de Claude Code a expiré. Ouvre un terminal, lance `claude`, tape `/login`, puis renvoie ton message.'
   }
-  if (/usage limit|rate.?limit|limit reached/i.test(brut)) return 'Limite d’usage atteinte sur ce compte Claude.'
+  if (/usage limit|rate.?limit|limit reached/i.test(brut)) return LIMITE
+  if (/No conversation found/i.test(brut)) return INTROUVABLE
   if (/ENOENT|spawn/i.test(brut)) return 'Claude Code est introuvable sur cette machine.'
   return brut
 }

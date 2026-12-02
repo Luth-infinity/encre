@@ -184,12 +184,32 @@ const suivants = new Map<string, { texte: string; pieces: PieceJointe[] }[]>()
  */
 const vocaux = new Set<string>()
 
+/** Bascule sur ce compte (limites, avatar, voix suivent). Faux si rien à changer. */
+function passerSur(id: string): boolean {
+  if (id === comptes.actif() || !comptes.choisir(id)) return false
+  noterConnexion(true)
+  agent.oublierLimites()
+  publierEtat()
+  // L'autre compte a peut-être un autre avatar : la bulle le relit au chargement.
+  laBulle()?.webContents.reload()
+  const p = projets.actif()
+  if (p && comptes.comptes().find((c) => c.actif)?.connecte) void agent.lireLimites(p).then(publierEtat)
+  return true
+}
+/** Ouvre un projet : son compte revient avec lui (son fil y garde son cache). Un compte retiré est ignoré. */
+function ouvrirProjet(id: string): void {
+  projets.choisir(id)
+  const p = projets.trouver(id)
+  const compte = p && projets.racineDe(p).compte
+  if (compte && comptes.compteDu(compte) === compte) passerSur(compte)
+}
+
 /**
  * `cible` : le projet où envoyer (par défaut celui qu'on regarde). Les
  * relances (Libre qui déménage, messages en attente) visent leur projet même
  * si l'utilisateur est parti ailleurs entre-temps.
  */
-function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: string, citations?: Cite[], cible?: string): void {
+function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: string, citations?: Cite[], cible?: string, essai = false): void {
   const p = cible ? projets.trouver(cible) : projets.actif()
   const cites = citations?.filter((c) => c.passage.trim()).map((c) => ({ passage: c.passage.trim(), reponse: c.reponse?.trim() || undefined }))
   if (!p || (!texte.trim() && !pieces.length && !cites?.some((c) => c.reponse))) return
@@ -221,6 +241,8 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
     : null
   /** Le projet que Tako a créé ou ouvert pendant ce tour. */
   let ouvert: string | null = null
+  /** Le tour a buté sur la limite du compte, ou sur une session introuvable. */
+  let bute: string | undefined
   void agent
     .envoyer(
       p,
@@ -228,6 +250,7 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
       {
         evenement: (ev) => {
           if (ev.type === 'texte') parle = true
+          if (ev.type === 'fin') bute = ev.erreur
           diffuser(p.id, ev)
           // Vérification du parcours Libre : personne pour cliquer, on trace et on autorise.
           if (process.env.ENCRE_VERIF_LIBRE && ev.type !== 'texte') {
@@ -240,7 +263,7 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
         // Le projet ouvert par Tako ne prend l'écran que si on regardait celui-ci.
         ouvert: (id) => {
           ouvert = id
-          if (projets.actifId() === p.id) projets.choisir(id)
+          if (projets.actifId() === p.id) ouvrirProjet(id)
         },
         audio,
         limites: publierEtat
@@ -274,6 +297,20 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
         if (projets.actifId() === sujet.id) lePanneau()?.webContents.send('fil-change', sujet.id)
         const suite = `Ce sujet vient d’être ouvert pour cette demande : « ${texte} ». Mets-toi au travail.`
         return void envoyer(texte, pieces, voix, suite, undefined, sujet.id)
+      }
+      // Limite atteinte : un autre compte connecté prend la suite, sans rien retaper.
+      // Une seule bascule par message (`essai`), sinon deux comptes à sec se renverraient la balle.
+      const message = relance ?? citer(cites, texte)
+      if (!essai && (bute === agent.LIMITE || bute === agent.INTROUVABLE)) {
+        const racine = projets.racineDe(p)
+        const avant = comptes.compteDu(racine.compte)
+        const autre = bute === agent.LIMITE ? comptes.comptes().find((c) => c.connecte && c.id !== avant) : null
+        if (autre) {
+          if (!p.libre) projets.modifier(racine.id, { compte: autre.id })
+          if (projets.actifId() === p.id) passerSur(autre.id)
+          diffuser(p.id, { type: 'info', texte: `Limite atteinte : je continue sur le compte ${autre.nom}` })
+        }
+        if (autre || bute === agent.INTROUVABLE) return void envoyer(texte, pieces, voix, message, undefined, p.id, true)
       }
       // Déjà affichés dans le fil : ils partent sans y revenir.
       const tout = suivants.get(p.id) ?? []
@@ -372,11 +409,7 @@ function brancher(): void {
   // Changer de projet ne coupe rien : les tours en cours continuent derrière.
   ipcMain.on('choisir-projet', (_e, id: string) => {
     if (projets.trouver(id)?.libre && !agent.enCours(id)) viderLibre()
-    projets.choisir(id)
-    // Le projet a son compte : on repasse dessus, son fil y garde son cache. Un compte retiré est ignoré.
-    const p = projets.trouver(id)
-    const compte = p && projets.racineDe(p).compte
-    if (compte && comptes.comptes().some((c) => c.id === compte && c.connecte)) passerSur(compte)
+    ouvrirProjet(id)
     publierEtat()
   })
   // « Nouveau projet » du hub : même chemin que l'outil creer_projet du chat
@@ -627,18 +660,6 @@ function brancher(): void {
   // Comptes Claude. Changer de compte ne coupe pas les tours en cours : ils
   // finissent sur l'ancien, les suivants partent sur le nouveau.
   ipcMain.on('installer-maj', () => void updates.installer())
-  /** Bascule sur ce compte (limites, avatar, voix suivent). Faux si rien à changer. */
-  const passerSur = (id: string): boolean => {
-    if (id === comptes.actif() || !comptes.choisir(id)) return false
-    noterConnexion(true)
-    agent.oublierLimites()
-    publierEtat()
-    // L'autre compte a peut-être un autre avatar : la bulle le relit au chargement.
-    laBulle()?.webContents.reload()
-    const p = projets.actif()
-    if (p && comptes.comptes().find((c) => c.actif)?.connecte) void agent.lireLimites(p).then(publierEtat)
-    return true
-  }
   // Le compte choisi devient celui du projet ouvert : on le retrouve en y revenant.
   ipcMain.on('compte-choisir', (_e, id: string) => {
     if (!passerSur(id)) return

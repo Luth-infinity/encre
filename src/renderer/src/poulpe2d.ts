@@ -16,9 +16,10 @@ import momoPortraitSrc from './assets/momo-portrait.png'
  * visage et son clignement compris. Rien n'est redessiné en code : on pose la vidéo.
  * « coin » : il monte du coin bas droit de l'accueil, derrière le contenu, et sort du cadre.
  * « guetteur » : en conversation, la bulle sans son rond dépasse au-dessus du bout du champ.
- * « bulle » : la barre d'appel, coupée au rond (la vraie bulle le laisse déborder, `Bulle.tsx`).
+ * « bulle » : la barre d'appel, coupée au rond.
+ * « debord » : la vraie bulle (`Bulle.tsx`), la vidéo entière qui déborde du rond.
  */
-export type Pose = 'coin' | 'cote' | 'guetteur' | 'bulle'
+export type Pose = 'coin' | 'cote' | 'guetteur' | 'bulle' | 'debord'
 export interface Poulpe2D { humeur(h: Humeur): void; detruire(): void }
 
 const lim = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v))
@@ -72,8 +73,6 @@ const ANIMES: Record<Espece, Anime> = {
 
 /** Plus rien à charger avant d'afficher : les portraits sont des PNG. Gardé pour `main.tsx`. */
 export const dessinsPrets = Promise.resolve()
-/** La bulle en vidéo, pour `Bulle.tsx` : elle déborde du rond, comme sur les dessins. */
-export const bulleAnimee = (e: Espece): string => ANIMES[e].bulle
 /** Un portrait fixe de l'avatar dans son rond (fil, choix du compte), tiré de son dessin. */
 export const portrait = (e: Espece): string => ANIMES[e].portrait
 
@@ -99,9 +98,12 @@ export function creerPoulpe2D(cv: HTMLCanvasElement, pose: Pose, depart: Humeur 
     const dt = Math.min(0.05, (now - avant) / 1000); avant = now
     const t = reduit ? 0 : now / 1000
     joie += ((humeur === 'fini' ? 1 : 0) - joie) * (1 - Math.exp(-dt * 6))
-    c.clearRect(0, 0, w, h)
     const v = boucle(pose === 'coin' || pose === 'cote' ? A.coin : A.bulle)
-    if (!lue(v)) return
+    // Au bout des 4 s, la boucle revient au début : pendant ce saut, pas d'image prête.
+    // On garde la précédente au lieu d'effacer, sinon le perso clignote à chaque tour.
+    if (!lue(v) || v.seeking) return
+    c.clearRect(0, 0, w, h)
+    if (pose === 'debord') return void c.drawImage(v, 0, 0, w, h)
     if (pose === 'bulle') {
       c.save(); c.beginPath(); c.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2); c.clip()
       const T = (w * 132) / 96

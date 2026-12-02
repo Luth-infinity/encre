@@ -121,7 +121,7 @@ function ouvrirConsole(titre: string, intro: string[], commandes: string[][], cw
   if (!claude) return false
   // Lancé hors de toute session Claude Code : sinon le `claude` de la console
   // hériterait des variables de l'hôte et se croirait déjà connecté.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE(?!_CONFIG_DIR)|ANTHROPIC_BASE_URL$)/.test(k)))
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_BASE_URL$)/.test(k)))
   const compte = dossierActif()
   if (compte) env.CLAUDE_CONFIG_DIR = compte
   const scripts = join(racine(), '.encre')
@@ -215,7 +215,7 @@ export const CATALOGUE: OutilConnu[] = [
 function fichierProfil(): string {
   const compte = dossierActif()
   if (compte) return join(compte, '.claude.json')
-  return process.env.CLAUDE_CONFIG_DIR ? join(process.env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json')
+  return join(homedir(), '.claude.json')
 }
 
 type Declaration = { type?: string; url?: string; headers?: Record<string, string> }

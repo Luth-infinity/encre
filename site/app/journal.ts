@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.7.9',
+    date: '2026-12-02',
+    titre: 'Chaque projet garde son compte, et la limite ne t’arrête plus',
+    texte: 'Avec deux comptes Claude, un projet pouvait partir sur le mauvais, et une conversation reprise après un changement de compte se perdait. Chaque projet tourne maintenant sur le sien, et quand un compte atteint sa limite, un autre prend la suite tout seul.',
+    points: [
+      'Chaque projet travaille sur le compte que tu lui as donné, même quand tu regardes un autre projet.',
+      'Limite atteinte : Encre continue sur ton autre compte connecté, sans que tu retapes ton message.',
+      'Plus de « No conversation found » : la conversation suit le compte, et repart de tes notes si elle est vraiment perdue.',
+      'Ton compagnon ne clignote plus à la fin de chaque boucle.'
+    ]
+  },
+  {
     version: '0.7.8',
     date: '2026-12-02',
     titre: 'En plein écran, ton compagnon se met sur le côté',

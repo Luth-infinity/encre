@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session } from 'electron'
 import { spawn } from 'child_process'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import { avatarDe, type Avatar, type Compte } from '@shared/types'
@@ -25,9 +25,20 @@ const PRINCIPAL = 'principal'
 const PARTAGES = ['projects', 'skills', 'plugins', 'agents', 'commands', 'file-history', 'todos']
 
 const fichier = (): string => join(app.getPath('userData'), 'comptes.json')
-const dossierDe = (id: string): string => join(app.getPath('userData'), 'comptes', id)
+const dossierComptes = (): string => join(app.getPath('userData'), 'comptes')
+const dossierDe = (id: string): string => join(dossierComptes(), id)
+/**
+ * Le `CLAUDE_CONFIG_DIR` du terminal, s'il y en a un. Celui d'un compte d'Encre
+ * ne compte pas : Encre relancé depuis un de ses tours (mise à jour) en
+ * héritait, et le « principal » devenait cet autre compte (02/12 : les deux
+ * projets sur le même compte, et les sessions rangées à deux endroits).
+ */
+export const configHeritee = (): string | null => {
+  const h = process.env.CLAUDE_CONFIG_DIR
+  return h && !h.startsWith(dossierComptes()) ? h : null
+}
 /** Le dossier du compte du terminal : celui que Claude Code prend sans rien lui dire. */
-const dossierPrincipal = (): string => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+const dossierPrincipal = (): string => configHeritee() || join(homedir(), '.claude')
 
 let stock: Stock | null = null
 function charger(): Stock {
@@ -45,17 +56,16 @@ function ecrire(): void {
 }
 
 /** Le dossier de config du compte choisi : à passer en `CLAUDE_CONFIG_DIR`, sauf pour le principal (null). */
-export function dossierActif(): string | null {
-  const a = charger().actif
-  return a === PRINCIPAL ? null : dossierDe(a)
-}
+export const dossierActif = (): string | null => dossierDu(charger().actif)
+/** Le `CLAUDE_CONFIG_DIR` de ce compte, ou null : rien à passer (le principal sans dossier à lui). */
+export const dossierDu = (id: string): string | null => (id === PRINCIPAL ? configHeritee() : dossierDe(id))
 export const dossierConfig = (): string => dossierActif() ?? dossierPrincipal()
 
 /** Le `.claude.json` du compte : à côté du dossier pour le principal sans `CLAUDE_CONFIG_DIR`, dedans sinon. */
 function profil(id: string): { email: string | null; offre: string | null } {
   const chemin =
     id !== PRINCIPAL ? join(dossierDe(id), '.claude.json')
-      : process.env.CLAUDE_CONFIG_DIR ? join(process.env.CLAUDE_CONFIG_DIR, '.claude.json')
+      : configHeritee() ? join(configHeritee()!, '.claude.json')
         : join(homedir(), '.claude.json')
   try {
     const j = JSON.parse(readFileSync(chemin, 'utf-8')) as { oauthAccount?: { emailAddress?: string; organizationName?: string; billingType?: string } }
@@ -87,6 +97,45 @@ export function comptes(): Compte[] {
   }))
 }
 export const actif = (): string => charger().actif
+/** Le compte sur lequel tourne un projet : le sien s'il est encore là et connecté, sinon celui en cours. */
+export function compteDu(voulu?: string): string {
+  return voulu && comptes().some((c) => c.id === voulu && c.connecte) ? voulu : actif()
+}
+
+/**
+ * Une session ne se reprend que depuis le dossier du compte qui la lance
+ * (« No conversation found with session ID »). Les comptes partagent leurs
+ * sessions par des liens, mais un compte relié au mauvais dossier, ou une
+ * reprise après un changement de compte, la laissait ailleurs : on recopie
+ * son fichier là où ce compte la cherche.
+ */
+export function rapatrierSession(compte: string, session: string): void {
+  const f = `${session}.jsonl`
+  const ici = join(dossierDu(compte) ?? dossierPrincipal(), 'projects')
+  let dossiers = [ici, join(dossierPrincipal(), 'projects')]
+  try {
+    dossiers = [...dossiers, ...readdirSync(dossierComptes()).map((n) => join(dossierComptes(), n, 'projects'))]
+  } catch {
+    // Aucun autre compte.
+  }
+  // Toutes les copies (un lien vers le même dossier ne compte qu'une fois) ; la plus récente gagne.
+  const copies = new Map<string, { dos: string; t: number }>()
+  for (const projects of dossiers) {
+    try {
+      const vrai = realpathSync(projects)
+      const dos = readdirSync(vrai).find((d) => existsSync(join(vrai, d, f)))
+      if (dos) copies.set(vrai, { dos, t: statSync(join(vrai, dos, f)).mtimeMs })
+    } catch {
+      // Dossier absent.
+    }
+  }
+  const [source, meilleure] = [...copies].sort((a, b) => b[1].t - a[1].t)[0] ?? []
+  const vraiIci = existsSync(ici) ? realpathSync(ici) : ici
+  if (!source || !meilleure || meilleure.t <= (copies.get(vraiIci)?.t ?? 0)) return
+  mkdirSync(join(ici, meilleure.dos), { recursive: true })
+  copyFileSync(join(source, meilleure.dos, f), join(ici, meilleure.dos, f))
+  journal(`session ${session} recopiée vers le compte ${compte}`)
+}
 /** L'avatar du compte en cours : son nom et son ton passent dans la consigne. */
 export const avatarActif = (): Avatar => avatarDe(charger().avatars?.[charger().actif])
 
@@ -133,7 +182,7 @@ export function ajouter(nom: string): string {
   }
   // Les serveurs MCP déclarés pour l'utilisateur suivent ; leurs connexions, elles, sont à refaire.
   try {
-    const principal = JSON.parse(readFileSync(process.env.CLAUDE_CONFIG_DIR ? join(source, '.claude.json') : join(homedir(), '.claude.json'), 'utf-8')) as { mcpServers?: unknown }
+    const principal = JSON.parse(readFileSync(configHeritee() ? join(source, '.claude.json') : join(homedir(), '.claude.json'), 'utf-8')) as { mcpServers?: unknown }
     if (principal.mcpServers) writeFileSync(join(d, '.claude.json'), JSON.stringify({ mcpServers: principal.mcpServers }, null, 2), 'utf-8')
   } catch {
     // Pas de profil principal : le nouveau compte part de zéro.
@@ -181,7 +230,7 @@ export function connecter(id: string): Promise<string | null> {
   // Hors de toute session Claude Code : sinon la commande se croirait déjà connectée par l'hôte.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_BASE_URL$)/.test(k))) as NodeJS.ProcessEnv
   if (id !== PRINCIPAL) env.CLAUDE_CONFIG_DIR = d
-  else if (process.env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
+  else if (configHeritee()) env.CLAUDE_CONFIG_DIR = configHeritee()!
   // Que la commande n'ouvre pas aussi le navigateur habituel : la fenêtre d'Encre suffit.
   env.BROWSER = 'none'
   journal(`connexion du compte ${id}`)

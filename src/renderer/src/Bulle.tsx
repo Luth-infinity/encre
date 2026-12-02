@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { avatarDe, type Espece, type Humeur } from '@shared/types'
 import { COULEURS } from './poulpe'
-import { bulleAnimee } from './poulpe2d'
+import { creerPoulpe2D } from './poulpe2d'
 
 const NOMS: Record<Humeur, string> = {
   repos: 'Au repos', ecoute: 'Écoute', reflechit: 'Réfléchit', bosse: 'Bosse', accord: 'Attend ton accord', fini: 'Fini', note: 'Écrit ses notes'
@@ -20,6 +20,13 @@ export default function Bulle(): JSX.Element {
   const [change, setChange] = useState(false)
   const [rebond, setRebond] = useState(false)
   const [espece, setEspece] = useState<Espece | null>(null)
+  // La vidéo passe par un canvas : un <video loop> clignotait à chaque tour de boucle.
+  const debord = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    if (!espece || !debord.current) return
+    const p = creerPoulpe2D(debord.current, 'debord', 'repos', espece)
+    return () => p.detruire()
+  }, [espece])
 
   useEffect(() => {
     // L'avatar du compte en cours ; le main recharge la bulle quand il change.
@@ -90,7 +97,7 @@ export default function Bulle(): JSX.Element {
       }}
       onContextMenu={(e) => { e.preventDefault(); window.api.bulleMenu() }}
     >
-      {espece && <video className="debord" src={bulleAnimee(espece)} muted loop autoPlay playsInline />}
+      {espece && <canvas ref={debord} className="debord" />}
       {clic > 0 && (
         // La clé change à chaque clic : l'onde et les gouttes repartent de zéro (la vidéo, elle, ne bouge pas).
         <span key={clic} className="eclat">
