@@ -65,11 +65,11 @@ d'instance unique ferme le test aussitôt).
    numéros (« il pue », 09/11). Une grosse nouveauté mérite aussi sa carte
    dans « Ce qui vient d'arriver » (`vitrine.tsx`). Les liens de
    téléchargement, eux, viennent des releases GitHub. `cd site && vercel --prod`, **puis** `vercel alias set <url> encre-app.vercel.app`
-   (l'adresse publique est un alias posé à la main). Fond 3D (`abysses.ts` :
-   bulles toon instanciées, contour d'encre, la souris les écarte), les trois
+   (l'adresse publique est un alias posé à la main). Plus de fond de bulles
+   3D ni de three.js (jugé « cheap », retiré le 02/12) ; les trois
    avatars en vidéo (`site/public/avatars/`, mêmes boucles que l'app, WebM, et
    `.mov` HEVC alpha pour Safari ; `Anim` dans `tako.tsx`, chargées près de l'écran
-   par `useProche`). Sans WebGL, le fond est simplement omis. Captures sans
+   par `useProche`), un geste CSS par humeur sur la bulle (`.bulle[data-humeur]`). Captures sans
    écran : une fenêtre Electron `offscreen: true` (cachée, le poulpe ne se
    dessine pas : `document.hidden`). Protection Vercel retirée
    le 07/11 (sinon le site demande une connexion). Checklist anti

@@ -1,6 +1,6 @@
 import { JOURNAL, dateLisible } from './journal';
 import { getTelechargements, PAGE_VERSIONS, type Telechargements } from './releases';
-import { Abysses, Anim, Avatars, Bulle, Humeurs, TakoAccueil, TroisBulles } from './tako';
+import { Anim, Avatars, Bulle, Humeurs, TakoAccueil, TroisBulles } from './tako';
 
 const DEPOT = 'https://github.com/Luth-infinity/encre';
 const SUITE = 'https://luth-apps.vercel.app';
@@ -37,11 +37,12 @@ function Champ({ texte, bouton = 'envoi' }: { texte: string; bouton?: 'envoi' | 
 /** La réglette sous le champ (0.7.4) : autorisations, modèle, limites. */
 function Reglette({ jauge = 58 }: { jauge?: number }) {
   return (
-    <div className="flex items-center gap-0.5 whitespace-nowrap px-1 text-[11.5px] font-semibold text-ink-soft">
-      <span className="flex items-center gap-1 rounded-full px-1.5 py-1">Modifs auto <Chevron /></span>
-      <span className="flex items-center gap-1 rounded-full px-1.5 py-1">Modèle auto <Chevron /></span>
+    // Comme dans l'app : les choix rétrécissent (…) plutôt que de sortir du cadre.
+    <div className="flex min-w-0 items-center gap-0.5 whitespace-nowrap px-1 text-[11.5px] font-semibold text-ink-soft">
+      <span className="flex min-w-0 items-center gap-1 rounded-full px-1.5 py-1"><span className="truncate">Modifs auto</span> <Chevron /></span>
+      <span className="flex min-w-0 items-center gap-1 rounded-full px-1.5 py-1"><span className="truncate">Modèle auto</span> <Chevron /></span>
       <span className="flex-1" />
-      <span className="flex items-center gap-1.5 pl-1">
+      <span className="flex flex-none items-center gap-1.5 pl-1">
         Limites<i className="jauge"><b style={{ width: `${jauge}%` }} /></i>
         <span className="font-medium">{jauge} %</span>
       </span>
@@ -152,8 +153,8 @@ function DemoProjets() {
 
 function DemoReglette() {
   return (
-    <div className="flex w-full max-w-[380px] flex-col gap-2 text-[13px]">
-      <div className="ml-[56px] grid w-[220px] gap-0.5 rounded-[14px] bg-card p-1.5 shadow-[0_0_0_1px_var(--color-line-fort),0_12px_28px_-10px_rgba(27,21,48,0.3)]">
+    <div className="flex w-full min-w-0 max-w-[380px] flex-col gap-2 text-[13px]">
+      <div className="ml-[min(56px,8%)] grid w-[220px] max-w-[92%] gap-0.5 rounded-[14px] bg-card p-1.5 shadow-[0_0_0_1px_var(--color-line-fort),0_12px_28px_-10px_rgba(27,21,48,0.3)]">
         {[
           ['Auto', 'Sonnet ou Opus, selon la demande', true],
           ['Sonnet', 'Rapide, pour le courant', false],
@@ -309,7 +310,6 @@ export default async function Vitrine() {
 
       <main>
         <section className="relative isolate overflow-hidden px-5 pb-28 pt-14 sm:pt-20">
-          <Abysses className="absolute inset-0 -z-10 size-full" />
           <div className="mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
             <div className="text-center sm:text-left">
               <p className="mb-6 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-[13px] font-semibold">
@@ -416,7 +416,7 @@ export default async function Vitrine() {
         <section className="px-5 pb-28">
           <div className="mx-auto max-w-6xl">
             <h2 className="headline max-w-[18ch] text-[44px] sm:text-[60px]">Un coup d’œil suffit.</h2>
-            <p className="mt-4 max-w-[52ch] text-ink-soft">Sa couleur te dit où il en est, même panneau fermé. Choisis une humeur pour la voir.</p>
+            <p className="mt-4 max-w-[52ch] text-ink-soft">Sa couleur et ses gestes te disent où il en est, même panneau fermé. Choisis une humeur pour la voir.</p>
             <div className="mt-12">
               <Humeurs />
             </div>
@@ -465,8 +465,7 @@ export default async function Vitrine() {
 
         <section id="telecharger" className="scroll-mt-16 px-5 py-8">
           <div className="relative isolate mx-auto flex max-w-5xl flex-col items-center overflow-hidden rounded-[36px] bg-canvas px-6 py-20 text-center">
-            <Abysses className="absolute inset-0 -z-10 size-full" />
-            <TroisBulles />
+              <TroisBulles />
             <h2 className="headline mt-12 text-[44px] sm:text-[64px]">Adopte le tien.</h2>
             <p className="mx-auto mt-4 max-w-[42ch] text-[15px] leading-relaxed text-ink-soft">
               Sur Windows, il se met à jour tout seul, en un clic. Sur Mac, reviens ici pour la nouvelle version.

@@ -113,6 +113,54 @@
   }
 }
 
+/* Chaque humeur a son geste : la couleur seule ne suffisait pas, l'avatar restait le même
+   quoi qu'il fasse. Le dessin pivote depuis le bas du rond, comme une tête sur un cou. */
+.bulle .debord {
+  transform-origin: 50% 80%;
+  transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+/* Il t'écoute : il se penche vers toi et hoche la tête. */
+.bulle[data-humeur='ecoute'] .debord {
+  animation: ecoute 1.6s ease-in-out infinite;
+}
+@keyframes ecoute {
+  0%, 100% { transform: rotate(-9deg) translateX(-3%) scale(1.06); }
+  50% { transform: rotate(-6deg) translate(-3%, 2%) scale(1.06); }
+}
+/* Il réfléchit : le regard en l'air, il balance lentement la tête. */
+.bulle[data-humeur='reflechit'] .debord {
+  animation: reflechit 3s ease-in-out infinite;
+}
+@keyframes reflechit {
+  0%, 100% { transform: translateY(-4%) rotate(6deg); }
+  50% { transform: translateY(-4%) rotate(-6deg); }
+}
+/* Il bosse : petits rebonds rapides, il s'active. */
+.bulle[data-humeur='bosse'] .debord {
+  animation: bosse 0.5s ease-in-out infinite;
+}
+@keyframes bosse {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-5%) rotate(1.5deg); }
+}
+/* Il attend ton accord : il toque, en rythme avec l'anneau qui pulse. */
+.bulle[data-humeur='accord'] .debord {
+  animation: toque 1.4s ease-in-out infinite;
+}
+@keyframes toque {
+  0%, 40%, 100% { transform: none; }
+  8%, 24% { transform: rotate(-7deg) scale(1.04); }
+  16%, 32% { transform: rotate(6deg) scale(1.04); }
+}
+/* Il prend des notes : tête baissée sur son carnet, petits à-coups d'écriture. */
+.bulle[data-humeur='note'] .debord {
+  animation: note 1.2s steps(6) infinite;
+}
+@keyframes note {
+  0%, 100% { transform: translate(-2%, 5%) rotate(8deg); }
+  50% { transform: translate(2%, 5%) rotate(10deg); }
+}
+
 /* Les avatars en entier flottent doucement, et sautent au clic. */
 .flotte {
   animation: flotte 5s ease-in-out infinite;
@@ -377,6 +425,7 @@ details[open] > summary {
   .flotte,
   .saute,
   .bulle.joie,
+  .bulle .debord,
   .bulle.ping::after {
     animation: none;
   }
