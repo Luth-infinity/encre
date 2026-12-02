@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://encre-app.vercel.app'),
   title: 'Encre · Tako, ton Claude Code de bureau',
   description:
-    'Un petit poulpe qui flotte sur ton bureau. Un clic, et c’est Claude Code qui travaille dans ton projet : fichiers, commandes, voix. Windows et macOS.',
+    'Un petit compagnon dessiné à la main qui flotte sur ton bureau. Un clic, et c’est Claude Code qui travaille dans ton projet : fichiers, commandes, voix. Windows et macOS.',
   icons: { icon: '/icon.png' },
   openGraph: {
     title: 'Encre',
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=JetBrains+Mono:wght@400;500&display=swap"
           rel="stylesheet"
         />
         {/* Animable seulement si JS tourne (sinon tout resterait invisible), et

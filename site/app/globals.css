@@ -1,30 +1,39 @@
 @import 'tailwindcss';
 
 /**
- * La DA de l'app : base Hublink (gris froids, cartes blanches, Inter Tight,
- * encre #0B0C0E). Neutres d'abord ; la seule couleur vive est celle de
- * l'humeur de Tako, portée par son anneau. Pas de dégradé, pas de halo
- * (checklist anti « vibe coded UI »). Le site suit le thème du système.
+ * La DA de l'app depuis le rebranding (0.7.1, `styles.css` de l'app) : fond
+ * lavande très clair, encre violette #1B1530, Bricolage Grotesque, accent
+ * lavande unique. La seule autre couleur vive est celle de l'humeur, portée
+ * par l'anneau de la bulle. Pas de dégradé, pas de halo (checklist anti
+ * « vibe coded UI »). Le site suit le thème du système.
  */
 @theme {
-  --font-sans: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', Consolas, monospace;
 
-  --color-page: #e8eaec;
-  --color-canvas: #f4f6f7;
+  --color-page: #f6f5fa;
+  --color-canvas: #eeebf6;
   --color-card: #ffffff;
-  --color-ink: #0b0c0e;
-  --color-ink-soft: #5b6167;
+  --color-ink: #1b1530;
+  --color-ink-soft: #6e6a80;
+  --color-line: #e6e3ef;
+  --color-line-fort: #d3cee3;
+  --color-lav: #b7a6f5;
+  --color-lav-fort: #7c66d9;
+  --color-arc: #7c66d9;
   --color-erreur: #d8323f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-page: #0d0e10;
-    --color-canvas: #17181c;
-    --color-card: #202227;
-    --color-ink: #f2f3f5;
-    --color-ink-soft: #9aa0a6;
+    --color-page: #0e0c15;
+    --color-canvas: #221d2e;
+    --color-card: #17141f;
+    --color-ink: #eeeaf8;
+    --color-ink-soft: #9c97b0;
+    --color-line: #2a2536;
+    --color-line-fort: #3d3650;
+    --color-lav-fort: #c9bcff;
     color-scheme: dark;
   }
 }
@@ -41,43 +50,123 @@
     overflow-x: clip;
   }
   ::selection {
-    background: #b7a6f5;
-    color: #0b0c0e;
+    background: var(--color-lav);
+    color: #1b1530;
   }
 }
 
+/* Titres légers, comme « Qu'est-ce qu'on fait ? » à l'accueil de l'app. */
 @utility headline {
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 0.95;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
 }
 
-/* La bulle : anneau plein à la couleur de l'humeur, qui glisse d'une humeur à l'autre. */
+/* La bulle : le dessin déborde du disque noir (132 autour de 96 dans l'app), l'anneau suit l'humeur.
+   Anneau et écart à l'échelle de la bulle, comme dans l'app (3 px d'écart, 3 px d'anneau pour 96) :
+   un anneau en pixels fixes était trop fin en grand et trop épais en petit. */
 .bulle {
-  outline: 8px solid var(--anneau);
-  outline-offset: 6px;
-  transition: outline-color 0.6s ease;
-  cursor: pointer;
+  transition: transform 0.45s cubic-bezier(0.3, 1.7, 0.45, 1);
 }
-.bulle:focus-visible {
-  outline-width: 10px;
+.bulle:hover {
+  transform: scale(1.05) rotate(-3deg);
+}
+.bulle::before,
+.bulle.ping::after {
+  content: '';
+  position: absolute;
+  inset: -6.25%;
+  border-radius: 999px;
+  background: var(--anneau);
+  -webkit-mask: radial-gradient(closest-side, transparent 94.4%, #000 95%);
+  mask: radial-gradient(closest-side, transparent 94.4%, #000 95%);
+  transition: background-color 0.6s ease;
+  pointer-events: none;
+}
+.bulle .debord {
+  position: absolute;
+  inset: -18.75%;
+  z-index: 1;
+  pointer-events: none;
+}
+/* « Il attend ton accord » : l'anneau pulse, comme sur le bureau. */
+.bulle.ping::after {
+  animation: ping 1.4s ease-out infinite;
+}
+@keyframes ping {
+  to {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+/* « C'est fait » : petits sauts de joie. */
+.bulle.joie {
+  animation: joie 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) 2;
+}
+@keyframes joie {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-9%) rotate(-3deg);
+  }
+}
+
+/* Les avatars en entier flottent doucement, et sautent au clic. */
+.flotte {
+  animation: flotte 5s ease-in-out infinite;
+}
+@keyframes flotte {
+  50% {
+    transform: translateY(-14px) rotate(1deg);
+  }
+}
+.saute {
+  animation: saute-fort 0.75s cubic-bezier(0.3, 1.7, 0.45, 1);
+}
+@keyframes saute-fort {
+  0% {
+    transform: scale(1, 1);
+  }
+  25% {
+    transform: scale(1.08, 0.9) translateY(4%);
+  }
+  55% {
+    transform: scale(0.95, 1.06) translateY(-10%);
+  }
+  100% {
+    transform: none;
+  }
+}
+.avatar:focus-visible,
+button.flotte:focus-visible {
+  outline: 3px solid var(--color-lav-fort);
+  outline-offset: 6px;
+  border-radius: 28px;
 }
 
 /* Le panneau rejoué : une ombre neutre, comme dans l'app. */
 .panneau {
-  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px var(--color-line), 0 30px 70px -30px rgba(27, 21, 48, 0.35);
 }
+/* Ta bulle : lavande clair (`--sel` de l'app), cerclée de l'humeur quand elle est glissée en route. */
 .panneau .moi {
   align-self: flex-end;
   max-width: 86%;
   border-radius: 18px 18px 5px 18px;
-  background: var(--color-ink);
-  color: var(--color-card);
+  background: color-mix(in srgb, var(--color-lav) 26%, var(--color-card));
+  color: var(--color-ink);
   padding: 8px 13px;
   font-weight: 500;
 }
 .panneau .moi.pendant {
   border-radius: 18px;
+  box-shadow: inset 0 0 0 2px #ff9a3c;
+}
+/* Le champ en pilule, avec l'ombre lavande de l'app. */
+.champ {
+  box-shadow: 0 0 0 1px var(--color-line), 0 8px 30px -10px color-mix(in srgb, var(--color-lav) 70%, transparent);
 }
 .panneau .qui {
   display: flex;
@@ -88,8 +177,11 @@
   color: var(--color-ink-soft);
 }
 .panneau .qui img {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #0b0c0e;
+  box-shadow: 0 0 0 2px #ff9a3c;
 }
 .panneau .attente {
   display: flex;
@@ -119,7 +211,8 @@
     opacity: 1;
   }
 }
-.panneau .jauge {
+.jauge {
+  flex: none;
   display: block;
   width: 34px;
   height: 5px;
@@ -127,7 +220,7 @@
   border-radius: 999px;
   background: var(--color-canvas);
 }
-.panneau .jauge b {
+.jauge b {
   display: block;
   height: 100%;
   border-radius: 999px;
@@ -165,8 +258,8 @@
 
 .moi-mini {
   border-radius: 14px 14px 4px 14px;
-  background: var(--color-ink);
-  color: var(--color-card);
+  background: color-mix(in srgb, var(--color-lav) 26%, var(--color-card));
+  color: var(--color-ink);
   padding: 6px 11px;
   font-weight: 500;
 }
@@ -280,7 +373,11 @@ details[open] > summary {
 @media (prefers-reduced-motion: reduce) {
   .panneau .attente i,
   .point,
-  .onde i {
+  .onde i,
+  .flotte,
+  .saute,
+  .bulle.joie,
+  .bulle.ping::after {
     animation: none;
   }
 }

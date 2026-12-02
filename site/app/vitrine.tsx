@@ -1,6 +1,6 @@
 import { JOURNAL, dateLisible } from './journal';
 import { getTelechargements, PAGE_VERSIONS, type Telechargements } from './releases';
-import { Abysses, Avatars, Humeurs, Tako, TakoNotes } from './tako';
+import { Abysses, Anim, Avatars, Bulle, Humeurs, TakoAccueil, TroisBulles } from './tako';
 
 const DEPOT = 'https://github.com/Luth-infinity/encre';
 const SUITE = 'https://luth-apps.vercel.app';
@@ -14,51 +14,72 @@ const BASES: [string, string][] = [
   ['Tu gardes la main', 'Demander, Modifs auto ou Auto : chaque action passe par toi, ou seulement celles qui comptent.']
 ];
 
+/** Le chevron des menus de l'app (`Chevron` dans `icones.tsx`). */
+function Chevron() {
+  return (
+    <svg viewBox="0 0 12 12" className="size-2.5 flex-none" aria-hidden>
+      <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Le champ en pilule de l'app : ＋ à gauche, rond violet à droite. */
+function Champ({ texte, bouton = 'envoi' }: { texte: string; bouton?: 'envoi' | 'stop' }) {
+  return (
+    <div className="champ flex items-center gap-2 rounded-[28px] bg-card py-2 pl-3 pr-2">
+      <span className="grid size-7 place-items-center text-[17px] text-ink-soft">＋</span>
+      <span className="flex-1 truncate text-ink-soft">{texte}</span>
+      <span className="grid size-8 place-items-center rounded-full bg-arc text-[10px] text-white">{bouton === 'stop' ? '■' : '↑'}</span>
+    </div>
+  );
+}
+
+/** La réglette sous le champ (0.7.4) : autorisations, modèle, limites. */
+function Reglette({ jauge = 58 }: { jauge?: number }) {
+  return (
+    <div className="flex items-center gap-0.5 whitespace-nowrap px-1 text-[11.5px] font-semibold text-ink-soft">
+      <span className="flex items-center gap-1 rounded-full px-1.5 py-1">Modifs auto <Chevron /></span>
+      <span className="flex items-center gap-1 rounded-full px-1.5 py-1">Modèle auto <Chevron /></span>
+      <span className="flex-1" />
+      <span className="flex items-center gap-1.5 pl-1">
+        Limites<i className="jauge"><b style={{ width: `${jauge}%` }} /></i>
+        <span className="font-medium">{jauge} %</span>
+      </span>
+    </div>
+  );
+}
+
 /**
  * Le panneau, rejoué en HTML : une capture ne montrerait pas le message
  * glissé pendant que Tako bosse.
  */
 function Panneau() {
   return (
-    <div className="panneau mx-auto w-full max-w-[400px] overflow-hidden rounded-[22px] bg-card text-left text-[13px]">
+    <div className="panneau mx-auto w-full max-w-[400px] overflow-hidden rounded-[22px] bg-page text-left text-[13px]">
       <div className="flex items-center gap-2.5 px-4 pb-2 pt-4">
-        <span className="grid size-8 place-items-center rounded-[10px] bg-[#ffc933] text-[11px] font-extrabold text-[#1b1530]">CS</span>
-        <span className="min-w-0 flex-1">
-          <strong className="block truncate text-[13.5px] leading-tight">Client · Refonte du site</strong>
-          <small className="block truncate text-[11px] text-ink-soft">Documents/Encre/Projets</small>
-        </span>
-        <span className="text-ink-soft">＋ ⋯ ✕</span>
+        <span className="grid size-[26px] place-items-center rounded-[8px] bg-[#ffc933] text-[10px] font-extrabold text-[#1b1530]">CS</span>
+        <strong className="flex min-w-0 items-center gap-1.5 truncate text-[13.5px]">Client · Refonte du site <Chevron /></strong>
+        <span className="flex-1" />
+        <span className="text-[15px] text-ink-soft">＋</span>
+        <span className="text-ink-soft">⋯</span>
       </div>
 
       <div className="flex flex-col gap-2.5 px-4 py-3">
         <div className="moi">Ajoute un mode sombre au site</div>
         <div className="qui">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/tako.png" alt="" />
+          <img src="/avatars/tako-portrait.png" alt="" />
           Tako
         </div>
         <p className="leading-relaxed">Je regarde comment les couleurs sont rangées, puis je bascule tout sur des variables.</p>
-        <p className="text-[12px] font-medium text-ink-soft">4 étapes · Modifie globals.css</p>
+        <p className="rounded-[14px] bg-canvas px-3 py-2 text-[11.5px] font-bold text-ink-soft">4 étapes · Modifie globals.css</p>
         <div className="moi pendant">Et garde le violet pour les liens</div>
         <div className="attente"><i /><i /><i /></div>
       </div>
 
       <div className="flex flex-col gap-2 px-3 pb-3">
-        <div className="flex items-center gap-2 rounded-[18px] bg-canvas py-2 pl-3.5 pr-2">
-          <span className="flex-1 text-ink-soft">Une autre idée ? Tako la prend en route…</span>
-          <span className="grid size-8 place-items-center rounded-full bg-erreur text-[10px] text-white">■</span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-soft">
-          <div className="flex gap-1 rounded-full bg-canvas p-[3px] font-semibold">
-            <span className="px-2.5 py-1">Demander</span>
-            <span className="rounded-full bg-ink px-2.5 py-1 text-card">Modifs auto</span>
-            <span className="px-2.5 py-1">Auto</span>
-          </div>
-          <div className="flex gap-2.5">
-            <span className="flex items-center gap-1"><b className="font-semibold">5 h</b><i className="jauge"><b style={{ width: '58%' }} /></i>58 %</span>
-            <span className="flex items-center gap-1"><b className="font-semibold">Sem.</b><i className="jauge"><b style={{ width: '28%' }} /></i>28 %</span>
-          </div>
-        </div>
+        <Champ texte="Une autre idée ? Tako la prend en route…" bouton="stop" />
+        <Reglette />
       </div>
     </div>
   );
@@ -66,7 +87,7 @@ function Panneau() {
 
 function Telecharger({ dl, centre = false }: { dl: Telechargements; centre?: boolean }) {
   const principal =
-    'inline-flex items-center justify-center rounded-full bg-ink px-6 py-3 text-[15px] font-semibold text-card transition-transform hover:-translate-y-0.5';
+    'inline-flex items-center justify-center rounded-full bg-lav px-6 py-3 text-[15px] font-semibold text-[#1b1530] transition-transform hover:-translate-y-0.5';
   const second = 'text-sm text-ink-soft underline-offset-4 hover:underline';
   return (
     <div className={`flex flex-col gap-4 ${centre ? 'items-center' : 'items-center sm:items-start'}`}>
@@ -98,27 +119,75 @@ function Carte({ titre, texte, version, children, large = false }: { titre: stri
 }
 
 function DemoProjets() {
-  const lignes: [string, string, string, string][] = [
-    ['CS', '#ffc933', 'Client · Refonte du site', 'travaille'],
-    ['AP', '#3cc8f2', 'App mobile', 'attend'],
-    ['ND', '#ff9a3c', 'Notes de réunion', ''],
-    ['✦', '#0b0c0e', 'Libre', '']
+  const cartes: { tag: string; couleur: string; nom: string; sujets: string[]; ici?: string; etat?: 'travaille' | 'attend' }[] = [
+    { tag: 'CS', couleur: '#ffc933', nom: 'Client · Refonte du site', sujets: ['Général', 'Ticket 142', 'Formulaire'], ici: 'Ticket 142', etat: 'travaille' },
+    { tag: 'AP', couleur: '#3cc8f2', nom: 'App mobile', sujets: ['Général', 'Connexion'], etat: 'attend' }
   ];
   return (
-    <ul className="grid w-full max-w-[340px] gap-1.5">
-      {lignes.map(([tag, couleur, nom, etat]) => (
-        <li key={nom} className="flex items-center gap-3 rounded-[14px] bg-card px-3 py-2.5 text-[13.5px] font-semibold">
-          <span className="grid size-7 -rotate-6 place-items-center rounded-[9px] text-[10px] font-extrabold" style={{ background: couleur, color: couleur === '#0b0c0e' ? '#b7a6f5' : '#1b1530' }}>{tag}</span>
-          <span className="flex-1 truncate">{nom}</span>
-          {etat && (
-            <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-soft">
-              <i className={`point ${etat}`} />
-              {etat === 'travaille' ? 'Tako travaille…' : 'Attend ton accord'}
-            </span>
-          )}
-        </li>
+    <div className="grid w-full max-w-[380px] gap-2 text-[13px]">
+      {cartes.map((c) => (
+        <div key={c.nom} className="rounded-[14px] bg-card p-2.5 pl-3 shadow-[0_0_0_1px_var(--color-line-fort)]">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-[26px] flex-none place-items-center rounded-[8px] text-[10px] font-extrabold text-[#1b1530]" style={{ background: c.couleur }}>{c.tag}</span>
+            <b className="flex-1 truncate text-[14px]">{c.nom}</b>
+            {c.etat && <i className={`point ${c.etat}`} />}
+            <span className="grid size-7 place-items-center rounded-[8px] text-ink-soft shadow-[inset_0_0_0_1px_var(--color-line-fort)]">＋</span>
+          </div>
+          <div className="mt-2 flex gap-1.5 pl-9">
+            {c.sujets.map((s) => (
+              <span key={s} className={`truncate rounded-full px-2.5 py-1 text-[12px] font-semibold ${s === c.ici ? 'bg-lav text-[#1b1530]' : 'bg-canvas'}`}>{s}</span>
+            ))}
+          </div>
+        </div>
       ))}
-    </ul>
+      <p className="flex items-center gap-2.5 px-1.5 py-1 text-[12.5px] text-ink-soft">
+        <span className="flex">
+          {['#ff9a3c', '#3ddc84', '#ff6fb5'].map((c) => <span key={c} className="-mr-1.5 size-4 rounded-[5px] shadow-[0_0_0_2px_var(--color-canvas)]" style={{ background: c }} />)}
+        </span>
+        <b className="ml-1 font-semibold text-ink">4 projets rangés</b>
+      </p>
+    </div>
+  );
+}
+
+function DemoReglette() {
+  return (
+    <div className="flex w-full max-w-[380px] flex-col gap-2 text-[13px]">
+      <div className="ml-[56px] grid w-[220px] gap-0.5 rounded-[14px] bg-card p-1.5 shadow-[0_0_0_1px_var(--color-line-fort),0_12px_28px_-10px_rgba(27,21,48,0.3)]">
+        {[
+          ['Auto', 'Sonnet ou Opus, selon la demande', true],
+          ['Sonnet', 'Rapide, pour le courant', false],
+          ['Opus', 'Pour réfléchir longtemps', false]
+        ].map(([nom, aide, on]) => (
+          <span key={nom as string} className={`flex items-center gap-2 rounded-[10px] px-2.5 py-1.5 ${on ? 'bg-[color-mix(in_srgb,var(--color-lav)_26%,var(--color-card))]' : ''}`}>
+            <span className="flex-1">
+              <strong className="block text-[12.5px] font-semibold">{nom}</strong>
+              <small className="text-[11px] text-ink-soft">{aide}</small>
+            </span>
+            {on && <span className="text-[12px]">✓</span>}
+          </span>
+        ))}
+      </div>
+      <Champ texte="Demande à Tako…" />
+      <Reglette jauge={34} />
+    </div>
+  );
+}
+
+function DemoCote() {
+  return (
+    <div className="relative flex aspect-[16/9] w-full max-w-[460px] overflow-hidden rounded-[16px] bg-page shadow-[0_0_0_1px_var(--color-line)]">
+      <div className="flex flex-1 flex-col justify-end gap-2 pb-4 pl-[8%] pr-[38%] pt-5 text-[11px]">
+        <span className="self-end rounded-[12px] bg-[color-mix(in_srgb,var(--color-lav)_26%,var(--color-card))] px-2.5 py-1 font-medium">Résume le ticket 142</span>
+        <span className="h-1.5 w-[85%] rounded-full bg-canvas" />
+        <span className="h-1.5 w-[70%] rounded-full bg-canvas" />
+        <span className="h-1.5 w-[78%] rounded-full bg-canvas" />
+        <span className="champ mt-2 flex h-6 items-center justify-end rounded-full bg-card pr-1">
+          <i className="size-4 rounded-full bg-arc" />
+        </span>
+      </div>
+      <Anim id="tako" pose="coin" className="flotte absolute -bottom-[4%] right-[-3%] aspect-[954/858] w-[34%]" />
+    </div>
   );
 }
 
@@ -128,9 +197,9 @@ function DemoSujets() {
     <div className="flex w-full max-w-[400px] flex-col gap-4 text-[13px]">
       <div className="flex flex-wrap gap-1.5">
         {sujets.map(([nom, on]) => (
-          <span key={nom} className={`rounded-full px-3 py-1 font-semibold ${on ? 'bg-ink text-card' : 'bg-card text-ink-soft'}`}>{nom}</span>
+          <span key={nom} className={`rounded-full px-3 py-1 font-semibold ${on ? 'bg-lav text-[#1b1530]' : 'bg-card'}`}>{nom}</span>
         ))}
-        <span className="rounded-full px-3 py-1 font-semibold text-ink-soft ring-1 ring-inset ring-black/10">＋ Sujet</span>
+        <span className="rounded-full px-3 py-1 font-semibold text-ink-soft shadow-[inset_0_0_0_1px_var(--color-line-fort)]">＋ Sujet</span>
       </div>
       <ul className="grid gap-1.5">
         <li className="flex items-center justify-between rounded-[14px] bg-card px-3 py-2.5"><span className="text-ink-soft">Trois tickets dans une conversation</span><strong>746 k relus</strong></li>
@@ -165,7 +234,7 @@ function DemoModele() {
       {tris.map(([demande, modele]) => (
         <li key={demande} className="flex items-center gap-3">
           <span className="moi-mini flex-1">{demande}</span>
-          <span className={`w-16 shrink-0 rounded-full px-2 py-1 text-center text-[11.5px] font-bold ${modele === 'Opus' ? 'bg-ink text-card' : 'bg-card'}`}>{modele}</span>
+          <span className={`w-16 shrink-0 rounded-full px-2 py-1 text-center text-[11.5px] font-bold ${modele === 'Opus' ? 'bg-lav text-[#1b1530]' : 'bg-card'}`}>{modele}</span>
         </li>
       ))}
     </ul>
@@ -175,7 +244,7 @@ function DemoModele() {
 function DemoEconomie() {
   return (
     <div className="flex w-full items-center justify-center gap-6">
-      <TakoNotes className="size-36 flex-none sm:size-40" />
+      <Bulle humeur="note" className="size-28 flex-none sm:size-32" />
       <div className="grid gap-2 text-[13px]">
         <p className="font-semibold">Notes de reprise</p>
         <p className="leading-relaxed text-ink-soft">Formulaire fini, reste le captcha. Les couleurs sont dans globals.css.</p>
@@ -234,17 +303,17 @@ export default async function Vitrine() {
           <a href="#avatars" className="hidden text-sm text-ink-soft hover:text-ink sm:block">Avatars</a>
           <a href="#installer" className="hidden text-sm text-ink-soft hover:text-ink sm:block">Installer</a>
           <a href="#journal" className="hidden text-sm text-ink-soft hover:text-ink sm:block">Journal</a>
-          <a href="#telecharger" className="rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-card">Télécharger</a>
+          <a href="#telecharger" className="rounded-full bg-lav px-4 py-1.5 text-sm font-semibold text-[#1b1530]">Télécharger</a>
         </nav>
       </header>
 
       <main>
         <section className="relative isolate overflow-hidden px-5 pb-28 pt-14 sm:pt-20">
           <Abysses className="absolute inset-0 -z-10 size-full" />
-          <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.15fr_1fr]">
+          <div className="mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
             <div className="text-center sm:text-left">
               <p className="mb-6 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-[13px] font-semibold">
-                <i className="point travaille" /> Nouveau : plusieurs projets à la fois, trois avatars, voix ElevenLabs
+                <i className="point travaille" /> Nouveau : Tako, Nori et Momo dessinés à la main, tes projets en cartes
               </p>
               <h1 className="headline text-[12vw] sm:text-[78px] lg:text-[96px]">
                 Claude Code,
@@ -261,7 +330,7 @@ export default async function Vitrine() {
               <p className="mt-5 text-sm text-ink-soft">Gratuit, sur Windows et macOS. Il passe par ton propre compte Claude.</p>
             </div>
             <div className="flex justify-center">
-              <Tako className="size-72 sm:size-[27rem]" />
+              <TakoAccueil className="w-[88%] max-w-[540px]" />
             </div>
           </div>
         </section>
@@ -271,16 +340,28 @@ export default async function Vitrine() {
             <div className="flex flex-wrap items-end justify-between gap-6">
               <h2 className="headline max-w-[14ch] text-[44px] sm:text-[64px]">Ce qui vient d’arriver.</h2>
               <p className="max-w-[40ch] text-[15px] leading-relaxed text-ink-soft">
-                Encre bouge vite : ces nouveautés sont toutes arrivées ces derniers jours. Le détail version par version est dans le{' '}
+                Encre bouge vite : les plus récentes d’abord. Le détail version par version est dans le{' '}
                 <a href="#journal" className="font-semibold text-ink underline underline-offset-4">journal</a>.
               </p>
             </div>
             <div className="mt-12 grid gap-5 lg:grid-cols-3">
+              <Carte large version="0.7.7" titre="Tes projets en cartes" texte="Ctrl+K, ou un clic sur le nom du projet : ce sur quoi tu travailles cette semaine s’affiche en cartes, avec ses sujets juste dessous. Le ＋ d’une carte ouvre un sujet directement dans ce projet.">
+                <DemoProjets />
+              </Carte>
+              <Carte version="0.7.4" titre="Tout se règle sous le champ" texte="Le compte, ce que l’avatar peut faire seul, le modèle et tes limites : juste sous le champ, sans fouiller dans les menus.">
+                <DemoReglette />
+              </Carte>
+              <Carte version="0.7.6" titre="Dessinés à la main" texte="Tako, Nori et Momo ont un vrai dessin, qui bouge : ils respirent, ondulent et clignent de l’œil, de la bulle à l’accueil.">
+                <div className="flex items-end justify-center gap-2">
+                  <Anim id="nori" pose="coin" className="flotte h-36 aspect-[888/954]" />
+                  <Anim id="momo" pose="coin" className="flotte h-32 aspect-[745/870]" />
+                </div>
+              </Carte>
+              <Carte large version="0.7.8" titre="En plein écran, il se met sur le côté" texte="Ton compagnon se tient en entier dans la marge de droite, à côté de la conversation. Il flotte, saute de joie quand c’est fini, et le fil reste dégagé.">
+                <DemoCote />
+              </Carte>
               <Carte large version="0.4.7" titre="Un sujet par ticket" texte="Dans un projet, ouvre un sujet par ticket ou par chantier : même dossier, mêmes outils, mais chacun sa conversation. Tako ne relit plus les autres à chaque action, et tes limites tiennent bien plus longtemps.">
                 <DemoSujets />
-              </Carte>
-              <Carte large version="0.3.2" titre="Plusieurs projets en même temps" texte="Lance un chantier, passe à un autre projet, lances-en un deuxième : rien ne s’arrête. Un point te dit qui travaille et qui attend ton accord, la bulle prend la couleur la plus urgente.">
-                <DemoProjets />
               </Carte>
               <Carte version="0.3.5" titre="Des réponses toutes prêtes" texte="Sous chaque réponse, trois choses que tu pourrais lui dire ensuite. Un clic, c’est parti.">
                 <DemoSuites />
@@ -305,7 +386,7 @@ export default async function Vitrine() {
           <div className="mx-auto max-w-6xl rounded-[36px] bg-canvas px-5 py-16 sm:px-12">
             <h2 className="headline max-w-[16ch] text-[44px] sm:text-[64px]">Trois têtes, un seul Claude.</h2>
             <p className="mt-4 max-w-[52ch] text-[15px] leading-relaxed text-ink-soft">
-              Chaque compte Claude choisit son avatar : sa créature, ses couleurs, son nom, sa voix et son ton. Survole-les, clique-les.
+              Chaque compte Claude choisit son avatar : son dessin, son nom, sa voix et son ton. Survole-les, clique-les.
             </p>
             <div className="mt-14">
               <Avatars />
@@ -324,6 +405,7 @@ export default async function Vitrine() {
               </p>
               <dl className="mt-8 grid gap-4 text-[15px]">
                 <div><dt className="font-semibold">Ctrl+Maj+Espace</dt><dd className="text-ink-soft">l’ouvre de n’importe où</dd></div>
+                <div><dt className="font-semibold">Ctrl+K</dt><dd className="text-ink-soft">pour passer d’un projet ou d’un sujet à l’autre</dd></div>
                 <div><dt className="font-semibold">Alt+Maj+E</dt><dd className="text-ink-soft">pour lui parler à voix haute</dd></div>
                 <div><dt className="font-semibold">Glisser, coller, « / »</dt><dd className="text-ink-soft">pour joindre un fichier ou lancer une commande</dd></div>
               </dl>
@@ -384,7 +466,8 @@ export default async function Vitrine() {
         <section id="telecharger" className="scroll-mt-16 px-5 py-8">
           <div className="relative isolate mx-auto flex max-w-5xl flex-col items-center overflow-hidden rounded-[36px] bg-canvas px-6 py-20 text-center">
             <Abysses className="absolute inset-0 -z-10 size-full" />
-            <h2 className="headline text-[44px] sm:text-[64px]">Adopte Tako.</h2>
+            <TroisBulles />
+            <h2 className="headline mt-12 text-[44px] sm:text-[64px]">Adopte le tien.</h2>
             <p className="mx-auto mt-4 max-w-[42ch] text-[15px] leading-relaxed text-ink-soft">
               Sur Windows, il se met à jour tout seul, en un clic. Sur Mac, reviens ici pour la nouvelle version.
             </p>

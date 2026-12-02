@@ -67,11 +67,12 @@ d'instance unique ferme le test aussitôt).
    téléchargement, eux, viennent des releases GitHub. `cd site && vercel --prod`, **puis** `vercel alias set <url> encre-app.vercel.app`
    (l'adresse publique est un alias posé à la main). Fond 3D (`abysses.ts` :
    bulles toon instanciées, contour d'encre, la souris les écarte), les trois
-   avatars en 3D, créés seulement près de l'écran (`useProche`). Captures sans
+   avatars en vidéo (`site/public/avatars/`, mêmes boucles que l'app, WebM, et
+   `.mov` HEVC alpha pour Safari ; `Anim` dans `tako.tsx`, chargées près de l'écran
+   par `useProche`). Sans WebGL, le fond est simplement omis. Captures sans
    écran : une fenêtre Electron `offscreen: true` (cachée, le poulpe ne se
    dessine pas : `document.hidden`). Protection Vercel retirée
-   le 07/11 (sinon le site demande une connexion). Le Tako du site est une copie
-   de `poulpe.ts` (`site/app/poulpe.ts`) : la garder identique. Checklist anti
+   le 07/11 (sinon le site demande une connexion). Checklist anti
    « vibe coded UI » de Yuwen Lu : pas de dégradé, de halo ni d'apparition au défilement.
 
 ## macOS
