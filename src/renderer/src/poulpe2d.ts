@@ -18,7 +18,7 @@ import momoPortraitSrc from './assets/momo-portrait.png'
  * « guetteur » : en conversation, la bulle sans son rond dépasse au-dessus du bout du champ.
  * « bulle » : la barre d'appel, coupée au rond (la vraie bulle le laisse déborder, `Bulle.tsx`).
  */
-export type Pose = 'coin' | 'guetteur' | 'bulle'
+export type Pose = 'coin' | 'cote' | 'guetteur' | 'bulle'
 export interface Poulpe2D { humeur(h: Humeur): void; detruire(): void }
 
 const lim = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v))
@@ -100,7 +100,7 @@ export function creerPoulpe2D(cv: HTMLCanvasElement, pose: Pose, depart: Humeur 
     const t = reduit ? 0 : now / 1000
     joie += ((humeur === 'fini' ? 1 : 0) - joie) * (1 - Math.exp(-dt * 6))
     c.clearRect(0, 0, w, h)
-    const v = boucle(pose === 'coin' ? A.coin : A.bulle)
+    const v = boucle(pose === 'coin' || pose === 'cote' ? A.coin : A.bulle)
     if (!lue(v)) return
     if (pose === 'bulle') {
       c.save(); c.beginPath(); c.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2); c.clip()
@@ -114,8 +114,9 @@ export function creerPoulpe2D(cv: HTMLCanvasElement, pose: Pose, depart: Humeur 
       c.drawImage(v, w / 2 - G.x * k, h + 6 - G.y1 * k + dy, 264 * k, 264 * k)
       return
     }
-    // Coin : il monte du coin à l'ouverture, puis flotte. Scène pensée dans un carré de 640.
-    const s = w > 700 ? 0.9 : 0.42
+    // Coin (et côté) : il monte du coin à l'ouverture, puis flotte. Scène pensée dans un carré de 640.
+    // Côté : la même scène, réduite pour tenir dans la marge du plein écran.
+    const s = pose === 'cote' ? Math.min(w, h) / 640 : w > 700 ? 0.9 : 0.42
     const monte = reduit ? 1 : Math.max(0, ressort(Math.min(1, (now - debut) / 900)))
     const flotte = Math.sin(t * 1.2) * 5 - lim(joie) * Math.abs(Math.sin(t * 5)) * 16
     const S = A.scene

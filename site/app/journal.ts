@@ -21,6 +21,17 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.7.8',
+    date: '2026-12-02',
+    titre: 'En plein écran, ton compagnon se met sur le côté',
+    texte: 'En grand, la tête de ton compagnon dépassait du champ et gênait la lecture. Il se tient maintenant en entier dans la marge de droite, à côté de la conversation.',
+    points: [
+      'En plein écran, ton compagnon est dessiné en pied dans la marge de droite. Il flotte et saute de joie quand c’est fini, comme sur l’accueil.',
+      'Le champ et le fil restent dégagés.',
+      'Si la fenêtre est trop étroite pour la marge, la petite tête revient au-dessus du champ, comme avant.',
+    ],
+  },
+  {
     version: '0.7.7',
     date: '2026-11-28',
     titre: 'Tes projets en cartes',

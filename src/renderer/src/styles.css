@@ -665,6 +665,13 @@ kbd.raccourci { margin-left: 2px; color: var(--soft); }
 .champ-zone .saisie-bloc { z-index: 1; }
 /* Une citation ou une pièce jointe au-dessus du champ : la tête n'a plus le champ pour cacher son bas, elle se retire. */
 .champ-zone:has(.citations, .pieces) .creature.guetteur { display: none; }
+/* Plein écran : le perso en pied dans la marge de droite, à côté du fil. Sans assez de marge, la tête reprend sa place sur le champ. */
+.panneau.plein .colonne { container-type: inline-size; }
+.creature.cote { display: none; position: absolute; right: 0; bottom: 0; width: min(340px, calc((100% - 820px) / 2)); aspect-ratio: 1; pointer-events: none; z-index: 0; }
+@container (min-width: 1160px) {
+  .creature.cote { display: block; }
+  .champ-zone .creature.guetteur { display: none; }
+}
 
 /* Palette (⌘K ou clic sur le repère en haut) : en cours, récents, recherche. */
 .voile-palette { position: absolute; inset: 0; z-index: 30; background: rgba(11,12,14,.16); }

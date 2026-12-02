@@ -833,6 +833,8 @@ export default function Panneau(): JSX.Element {
       {/* La couleur du projet ne teinte que le chat : réglages et outils restent neutres (audit UI du 18/11). */}
       <div className={`colonne ${vue === 'chat' ? 'teinte' : ''} ${accueil ? 'accueil-vide' : ''}`}>
       {accueil && <Creature avatar={avatar} humeur={humeur} pose="coin" />}
+      {/* En plein écran, le perso se tient dans la marge de droite plutôt que sur le champ (croquis de Lucas, 02/12). */}
+      {!accueil && plein && vue === 'chat' && <Creature avatar={avatar} humeur={humeur} pose="cote" />}
       <header>
         {!accueil && <button type="button" className={`projet ${palette ? 'on' : ''}`} onClick={() => setPalette((x) => !x)} aria-haspopup="dialog" aria-expanded={palette}
           title={`Aller à un projet ou un sujet (${RACCOURCI})${projet?.dossier ? ` · ${projet.dossier}` : ''}`}>
