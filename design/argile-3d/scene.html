@@ -1,0 +1,158 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Persos en argile modelés en three.js, rendus image par image (window.rendre(t)) pour en faire des boucles vidéo :
+// l'app ne garde que la vidéo, jamais de WebGL dans la bulle (elle s'était figée en 3D).
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+
+const q = new URLSearchParams(location.search)
+const W = +q.get('w') || 800, H = +q.get('h') || 800
+const DUREE = 4
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+renderer.setSize(W, H); renderer.setPixelRatio(1)
+renderer.outputColorSpace = THREE.SRGBColorSpace
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap
+document.body.appendChild(renderer.domElement)
+
+const scene = new THREE.Scene()
+const pmrem = new THREE.PMREMGenerator(renderer)
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+scene.environmentIntensity = 0.9
+
+const cle = new THREE.DirectionalLight(0xffffff, 1.3)
+cle.position.set(-1.5, 6, 5); cle.castShadow = true
+cle.shadow.mapSize.set(2048, 2048); cle.shadow.radius = 24; cle.shadow.blurSamples = 20
+Object.assign(cle.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 15 })
+cle.shadow.bias = -0.0005
+scene.add(cle)
+scene.add(new THREE.HemisphereLight(0xffffff, 0xe4def0, 1.5))
+const face = new THREE.DirectionalLight(0xffffff, 0.7); face.position.set(0, 1, 8); scene.add(face)
+const contre = new THREE.DirectionalLight(0xdfe6ff, 0.6); contre.position.set(3, 2, -3); scene.add(contre)
+
+// sol qui ne garde que l'ombre (fond transparent à l'export)
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.16 }))
+sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol)
+
+const camera = new THREE.PerspectiveCamera(26, W / H, 0.1, 50)
+camera.position.set(0, 2.1, 7.6); camera.lookAt(0, 1.2, 0)
+
+// grain d'argile : bruit fin en relief, sans motif visible
+function grain() {
+  const c = document.createElement('canvas'); c.width = c.height = 512
+  const g = c.getContext('2d'), img = g.createImageData(512, 512)
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < img.data.length; i += 4) { const v = 118 + r() * 20; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+  g.putImageData(img, 0, 0); g.filter = 'blur(1.2px)'; g.drawImage(c, 0, 0)
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t
+}
+const GRAIN = grain()
+const argile = (couleur, reflet) => new THREE.MeshPhysicalMaterial({
+  color: couleur, roughness: 0.95, metalness: 0, sheen: 1, sheenRoughness: 0.8, sheenColor: new THREE.Color(reflet),
+  bumpMap: GRAIN, bumpScale: 0.35,
+})
+const ROSE = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')
+  const d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,140,170,.7)'); d.addColorStop(1, 'rgba(255,150,175,0)')
+  g.fillStyle = d; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+})()
+const BILLE = new THREE.MeshPhysicalMaterial({ color: 0x0d0b12, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 })
+const ombre = (m) => { m.castShadow = true; m.receiveShadow = true; return m }
+
+// tube à rayon variable le long d'une suite de points (bras, filaments)
+function tube(points, rayon, cotes = 20) {
+  const courbe = new THREE.CatmullRomCurve3(points)
+  const n = 80, tg = [], nor = []
+  for (let i = 0; i <= n; i++) tg.push(courbe.getTangentAt(i / n))
+  let nn = new THREE.Vector3(0, 1, 0).cross(tg[0]); if (nn.lengthSq() < 1e-4) nn = new THREE.Vector3(1, 0, 0).cross(tg[0]); nn.normalize()
+  for (let i = 0; i <= n; i++) {
+    if (i) nn.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(tg[i - 1], tg[i])).normalize()
+    nor.push(nn.clone())
+  }
+  const cadres = { normals: nor, binormals: nor.map((v, i) => tg[i].clone().cross(v).normalize()) }
+  const pos = [], idx = []
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, p = courbe.getPointAt(u), r = rayon(u)
+    for (let j = 0; j <= cotes; j++) {
+      const a = (j / cotes) * Math.PI * 2
+      const d = cadres.normals[i].clone().multiplyScalar(Math.cos(a)).add(cadres.binormals[i].clone().multiplyScalar(Math.sin(a)))
+      pos.push(p.x + d.x * r, p.y + d.y * r, p.z + d.z * r)
+    }
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < cotes; j++) {
+    const a = i * (cotes + 1) + j, b = a + cotes + 1
+    idx.push(a, a + 1, b, b, a + 1, b + 1)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals()
+  // uv simples pour le grain
+  const uv = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= cotes; j++) uv.push(j / cotes, i / n * 2)
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  return g
+}
+
+// visage commun : billes noires brillantes, sourire creusé, joues
+function visage(parent, corps, { ecart = 0.36, hauteur = 0, taille = 0.13, z }) {
+  const yeux = []
+  for (const s of [-1, 1]) {
+    const o = ombre(new THREE.Mesh(new THREE.SphereGeometry(taille, 32, 24), BILLE))
+    o.scale.set(0.78, 1.05, 0.5); o.position.set(s * ecart, hauteur, z(s * ecart, hauteur)); parent.add(o); yeux.push(o)
+    const jx = s * (ecart + 0.06), jy = hauteur - 0.15, jz = z(jx, jy)
+    const joue = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), new THREE.MeshBasicMaterial({ map: ROSE, transparent: true, depthWrite: false }))
+    joue.position.set(jx, jy, jz + 0.01); joue.lookAt(jx * 2, jy * 2 - hauteur, jz * 2 + 0.01); parent.add(joue)
+  }
+  const bouche = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 12, 32, Math.PI * 0.8), new THREE.MeshStandardMaterial({ color: corps, roughness: 0.6 }))
+  bouche.material.color.multiplyScalar(0.5)
+  bouche.rotation.z = Math.PI + Math.PI * 0.1; bouche.scale.setScalar(1.2); bouche.position.set(0, hauteur - 0.1, z(0, hauteur - 0.1) - 0.005); parent.add(bouche)
+  return yeux
+}
+
+// clignement : la bille se referme vers le bas en un trait, une fois par boucle
+const cligne = (t) => { const d = Math.abs(t - 2.7); return d < 0.12 ? 0.08 + 0.92 * (d / 0.12) ** 2 : 1 }
+
+const ESPECES = {
+  tako() {
+    const g = new THREE.Group(), corps = 0xb29bef, mat = argile(corps, 0xf1e9ff)
+    // la tête repose sur les bras : bas de tête vers y 0,8, bras qui en sortent droit dessous
+    const haut = new THREE.Group(); g.add(haut)
+    const RX = 1, RY = 0.94, RZ = 0.96, CY = 1.6
+    const tete = ombre(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), mat)); tete.scale.set(RX, RY, RZ); haut.add(tete)
+    const surTete = (x, y) => RZ * Math.sqrt(Math.max(0, 1 - (x / RX) ** 2 - (y / RY) ** 2)) + 0.004
+    const yeux = visage(haut, corps, { ecart: 0.3, hauteur: -0.1, taille: 0.105, z: surTete })
+    const bras = []
+    for (let i = 0; i < 8; i++) { const m = ombre(new THREE.Mesh(new THREE.BufferGeometry(), mat)); g.add(m); bras.push(m) }
+    return Object.assign((t) => {
+      const w = (2 * Math.PI * t) / DUREE, souffle = Math.sin(w * 2)
+      haut.scale.set(1 + souffle * 0.01, 1 - souffle * 0.01, 1 + souffle * 0.01)
+      haut.position.y = CY + Math.sin(w) * 0.02
+      const c = cligne(t); yeux.forEach((o) => { o.scale.y = 1.05 * c })
+      bras.forEach((m, i) => {
+        // descend droit sous la tête, puis s'enroule vers l'extérieur et revient par-dessus (volute)
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8, dx = Math.sin(a), dz = Math.cos(a)
+        const ph = w + i * 0.85, pts = []
+        const r0 = 0.6 + Math.sin(ph) * 0.02, y0 = 0.5, R0 = 0.28, tours = 1.55 + Math.sin(ph + 1) * 0.1
+        for (let k = 0; k <= 28; k++) {
+          const u = k / 28; let r, y
+          if (u <= 0.4) { const v = u / 0.4; r = 0.36 + (r0 - 0.36) * v * v; y = 1.0 + (y0 - 1.0) * v }
+          else { const v = (u - 0.4) / 0.6, th = v * tours * Math.PI, R = R0 * (1 - v * 0.6); r = r0 + R0 - Math.cos(th) * R; y = y0 - Math.sin(th) * R }
+          const lat = Math.sin(ph - u * 2.5) * 0.05 * u
+          pts.push(new THREE.Vector3(dx * r + dz * lat, y, dz * r - dx * lat))
+        }
+        m.geometry.dispose(); m.geometry = tube(pts, (u) => (0.1 + 0.25 * (1 - u) ** 1.1) * Math.sqrt(Math.max(0, 1 - ((u - 0.95) / 0.05) ** 2 * (u > 0.95))))
+      })
+    }, { group: g })
+  },
+}
+
+const espece = q.get('espece') || 'tako'
+const perso = ESPECES[espece](); scene.add(perso.group)
+window.rendre = (t) => { anim(t); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png') }
+const anim = perso
+window.pret = true
+</script>
+</body></html>
