@@ -52,9 +52,8 @@ export function EnAttente({ etat, projet, ouvrir, palette, raccourci }: { etat: 
 }
 
 /**
- * Le compagnon derrière le contenu. Le poulpe est en 2D (forme noire, visage cartoon) :
+ * Le compagnon derrière le contenu (Tako, Nori ou Momo en argile, voir poulpe2d.ts) :
  * « coin », il monte du coin bas droit de l'accueil ; « guetteur », sa tête dépasse du champ.
- * Nori et Momo aussi, chacun avec sa silhouette.
  */
 export function Creature({ avatar, humeur, pose }: { avatar: Avatar; humeur: Humeur; pose: Pose }): JSX.Element | null {
   const cv = useRef<HTMLCanvasElement>(null)

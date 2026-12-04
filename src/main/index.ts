@@ -899,12 +899,19 @@ async function verifier(dossier: string): Promise<void> {
   if (process.env.ENCRE_VERIF_HUMEURS) {
     cacherPanneau()
     const b = laBulle()!
+    // Capturée trop tôt, la bulle pas encore peinte fait échouer capturePage (UnknownVizError) et la vérif s'arrête.
+    for (let i = 0; i < 40 && b.webContents.isLoading(); i++) await attendre(250)
+    await attendre(2000)
+    // Une première capture pour rien : la toute première échoue souvent, et la suivante sortait noire.
+    for (let i = 0; i < 5; i++) { try { await b.webContents.capturePage(); break } catch { await attendre(500) } }
     for (const h of ['ecoute', 'reflechit', 'bosse', 'accord', 'note', 'fini', 'repos'] as Humeur[]) {
       changerHumeur(h)
       let deja = 0
       for (const ms of [300, 2500]) {
         await attendre(ms - deja); deja = ms
-        writeFileSync(join(sortie, `h-${h}-${ms}-bulle.png`), (await b.webContents.capturePage()).toPNG())
+        try {
+          writeFileSync(join(sortie, `h-${h}-${ms}-bulle.png`), (await b.webContents.capturePage()).toPNG())
+        } catch (e) { journal(`verif humeurs : ${h} ${ms} ms non capturée (${(e as Error).message})`) }
       }
     }
     return app.quit()

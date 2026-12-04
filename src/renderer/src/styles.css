@@ -32,7 +32,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); ou
 /* ─── Bulle ─── */
 .bulle { position: absolute; inset: 18px; border-radius: 50%; background: #0B0C0E; cursor: grab; transition: --mood .9s; }
 .bulle:active { cursor: grabbing; }
-/* Momo déborde du rond, comme sur son dessin : branchies et bras passent par-dessus l'anneau. La vidéo couvre toute la fenêtre. */
+/* Le canvas couvre toute la fenêtre : l'avatar y est peint dans un disque noir qui va jusqu'à l'anneau (sinon un liseré du bureau entre les deux). */
 .bulle .debord { position: absolute; inset: -18px; width: calc(100% + 36px); height: calc(100% + 36px); z-index: 1; pointer-events: none; }
 .bulle::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--mood); pointer-events: none; }
 .bulle.ping::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--mood); animation: ping 1.4s ease-out infinite; pointer-events: none; }

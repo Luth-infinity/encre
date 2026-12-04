@@ -21,6 +21,19 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.0',
+    date: '2026-12-04',
+    titre: 'Tako, Nori et Momo en argile',
+    texte: 'Les trois compagnons ont été refaits en pâte à modeler 3D, mate et douce. Ils ne se contentent plus de respirer : chacun fait un geste qui dit ce que Claude est en train de faire.',
+    points: [
+      'Au repos, la bulle montre le visage de ton compagnon en gros plan.',
+      'Pendant une action, il recule juste assez pour qu’on voie son geste : il tend l’oreille, réfléchit sous un point d’interrogation, tape au clavier, fait coucou, prend des notes ou saute de joie.',
+      'Chaque objet apparaît dans un petit nuage, façon bande dessinée.',
+      'Même compagnon partout : bulle, accueil, plein écran, barre d’appel et réglages.'
+    ],
+    majeure: true
+  },
+  {
     version: '0.7.9',
     date: '2026-12-02',
     titre: 'Chaque projet garde son compte, et la limite ne t’arrête plus',

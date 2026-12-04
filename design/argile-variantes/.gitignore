@@ -1,0 +1,6 @@
+# Rendus image par image (centaines de Mo) : se refont avec anime.py
+humeurs/
+# GIF lourd : le MP4 du même nom suffit pour montrer
+apercu-humeurs.gif
+# Sorties d'erreur des rendus Blender
+*.err

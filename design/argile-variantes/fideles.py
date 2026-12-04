@@ -309,12 +309,13 @@ def momo():
     # assez épaisses : le congé de la pâte ronge ce qui est plus fin que lui (le lobe plat disparaissait)
     # en chapelet de disques qui se chevauchent : en tube, les lobes se recoupaient dans les virages
     # et la pâte prenait l'intérieur pour du vide (une queue creuse, en boucle)
-    chapelet('queue_haut', P, [(520, 680), (620, 670), (706, 674), (750, 694)], lambda t: 47 - 11 * t, lambda t: 36 - 8 * t, 0.3, 0.36, cx, sol)
-    chapelet('queue_bas', P, [(530, 765), (610, 752), (686, 732), (738, 712)], lambda t: 50 - 24 * t, lambda t: 30 - 8 * t, 0.32, 0.38, cx, sol)
+    chapelet('queue_haut', P, [(520, 690), (610, 692), (690, 672), (742, 634)], lambda t: 47 - 11 * t, lambda t: 36 - 8 * t, 0.3, 0.36, cx, sol)
+    chapelet('queue_bas', P, [(530, 768), (610, 756), (688, 724), (742, 672)], lambda t: 50 - 24 * t, lambda t: 30 - 8 * t, 0.32, 0.38, cx, sol)
 
     # branchies : doigts serrés mais séparés, un peu courbés, plus larges au milieu qu'au pied et au bout
     # (bout légèrement en pointe) ; (pied, centre du bout, largeur, courbure : + vers le haut)
-    doigts = [((246, 178), (140, 76), 38, 8), ((236, 236), (66, 163), 38, 9), ((228, 300), (70, 298), 39, 7), ((232, 348), (136, 390), 37, -7)]
+    # courbure négative partout : le milieu se creuse et tous les bouts remontent (Lucas, 04/12)
+    doigts = [((246, 178), (140, 76), 38, -18), ((236, 236), (66, 163), 38, -20), ((228, 300), (70, 298), 39, -20), ((232, 348), (136, 390), 37, -20)]
     branchies = []
     for cote in (-1, 1):
         for j, ((bx, by), (tx, ty), w, cb) in enumerate(doigts):
@@ -418,11 +419,13 @@ def rendre(nom):
     bpy.ops.render.render(write_still=True)
 
 
-for a in (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['nori', 'momo']):
-    nettoyer()
-    f = nori() if a == 'nori' else momo()
-    objs = [o for o in bpy.data.objects if o.name.startswith(f.name) and o.modifiers]
-    bpy.context.view_layer.update(); cadrer(objs)
-    rendre(f'{a}_v2')
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ICI, f'{a}.blend'), copy=True)
-    print('fait', a)
+# importé par anime.py pour ses outils : ne construit ni ne rend rien
+if __name__ == '__main__':
+  for a in (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['nori', 'momo']):
+        nettoyer()
+        f = nori() if a == 'nori' else momo()
+        objs = [o for o in bpy.data.objects if o.name.startswith(f.name) and o.modifiers]
+        bpy.context.view_layer.update(); cadrer(objs)
+        rendre(f'{a}_v2')
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ICI, f'{a}.blend'), copy=True)
+        print('fait', a)
