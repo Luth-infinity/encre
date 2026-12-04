@@ -1,0 +1,30 @@
+# Les vidéos des avatars pour Safari : il ne lit pas la transparence du WebM,
+# seulement le HEVC avec alpha, que seul l'encodeur d'Apple (VideoToolbox) sait
+# faire (le libx265 de ffmpeg sous Windows refuse la couche alpha).
+# Lancer à la main après avoir changé site/public/avatars/*.webm, puis recopier
+# les .mov de l'artefact dans le même dossier.
+name: Avatars pour Safari
+
+on:
+  workflow_dispatch:
+
+jobs:
+  mov:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ffmpeg
+      - name: WebM → MOV HEVC avec alpha
+        run: |
+          mkdir -p mov
+          for f in site/public/avatars/*.webm; do
+            ffmpeg -hide_banner -loglevel error -y -c:v libvpx-vp9 -i "$f" \
+              -c:v hevc_videotoolbox -alpha_quality 0.75 -allow_sw 1 -b:v 1200k \
+              -pix_fmt bgra -tag:v hvc1 -movflags +faststart -an \
+              "mov/$(basename "${f%.webm}").mov"
+          done
+          ls -la mov
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avatars-mov
+          path: mov/*.mov

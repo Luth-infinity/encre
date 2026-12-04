@@ -26,55 +26,149 @@ function useProche<T extends Element>(): [React.RefObject<T | null>, boolean] {
   return [ref, proche];
 }
 
+/** Les humeurs dont le geste commence par un pouf (l'accessoire apparaît), comme dans l'app. */
+const AVEC_ENTREE: Humeur[] = ['ecoute', 'reflechit', 'bosse', 'accord', 'note'];
+
 /**
- * Les dessins animés de l'app (`src/renderer/src/assets`), en boucles de 4 s
- * transparentes. Safari ne lit pas la transparence du WebM : il reçoit la
- * même boucle en HEVC avec alpha (`.mov`, faite par ffmpeg depuis le WebM).
- * « coin » : l'avatar en entier ; « bulle » : la tête qui déborde du rond.
+ * Le cadrage de la bulle par humeur, recopié de `ANIMES[…].cadres` dans
+ * `src/renderer/src/poulpe2d.ts` : centre et rayon d'un cercle dans la vidéo
+ * de 400 px. Au repos, gros plan du visage ; pendant un geste, l'avatar
+ * recule juste assez pour qu'on le voie.
  */
-export function Anim({ id, pose, className = '' }: { id: Id; pose: 'coin' | 'bulle'; className?: string }) {
+const CADRES: Record<Id, Record<Humeur, [number, number, number]>> = {
+  tako: {
+    repos: [191.5, 164, 76], ecoute: [232, 172, 132], reflechit: [200, 150, 165], bosse: [198, 256, 150],
+    accord: [176, 182, 150], note: [228, 238, 140], fini: [196, 168, 160]
+  },
+  nori: {
+    repos: [198.9, 129.5, 79.8], ecoute: [242.6, 141.2, 135.6], reflechit: [203.0, 129.5, 135.6], bosse: [198.9, 206.2, 146.1],
+    accord: [259.0, 140.4, 139.8], note: [216.4, 205.3, 147.0], fini: [198.9, 114.0, 135.6]
+  },
+  momo: {
+    repos: [198.9, 151.8, 68.6], ecoute: [234.6, 164.1, 116.6], reflechit: [178.1, 134.6, 116.6], bosse: [200.1, 219.6, 129.6],
+    accord: [236.5, 161.3, 116.6], note: [223.5, 220.5, 126.9], fini: [200.0, 166.9, 157.8]
+  }
+};
+
+/** Safari ne lit pas la transparence du WebM : il reçoit la même vidéo en HEVC avec alpha (`.mov`). */
+const extension = (): 'mov' | 'webm' => {
+  const ua = navigator.userAgent;
+  return /AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua) ? 'mov' : 'webm';
+};
+
+/**
+ * Les avatars en argile de l'app (`src/renderer/src/assets/*-argile-*`) :
+ * une vidéo carrée de 400 px par humeur, précédée d'un « pouf » quand un
+ * accessoire apparaît. Chaque vidéo déjà vue reste chargée, pour que revenir
+ * sur une humeur ne fasse pas d'écran vide ; la précédente reste affichée
+ * tant que la suivante n'a pas démarré.
+ * `cadre` : la bulle, recadrée sur le cercle de l'humeur (sinon l'avatar en entier).
+ */
+export function Anim({ id, humeur = 'repos', cadre = false, className = '' }: { id: Id; humeur?: Humeur; cadre?: boolean; className?: string }) {
   const [ref, proche] = useProche<HTMLSpanElement>();
-  const [src, setSrc] = useState<string | null>(null);
-  const video = useRef<HTMLVideoElement>(null);
+  const [ext, setExt] = useState<'mov' | 'webm' | null>(null);
+  const [vus, setVus] = useState<Humeur[]>([]);
+  const [affiche, setAffiche] = useState<string | null>(null);
+  const videos = useRef<Record<string, HTMLVideoElement | null>>({});
 
   useEffect(() => {
-    if (!proche || src) return;
-    const ua = navigator.userAgent;
-    const webkit = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua);
-    setSrc(`/avatars/${id}-${pose}.${webkit ? 'mov' : 'webm'}`);
-  }, [proche, src, id, pose]);
+    if (!proche) return;
+    setExt((e) => e ?? extension());
+    setVus((v) => (v.includes(humeur) ? v : [...v, humeur]));
+  }, [proche, humeur]);
 
   useEffect(() => {
-    const v = video.current;
-    if (!v) return;
-    v.muted = true;
-    // Mouvement réduit : une image fixe, prise au milieu de la boucle (yeux ouverts).
+    if (!ext || !vus.includes(humeur)) return;
+    const boucle = videos.current[`b-${humeur}`];
+    const entree = AVEC_ENTREE.includes(humeur) ? videos.current[`e-${humeur}`] : null;
+    if (!boucle) return;
+    for (const v of Object.values(videos.current)) if (v && v !== boucle && v !== entree) v.pause();
+
+    // Mouvement réduit : une image fixe de la boucle, sans pouf.
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      v.pause();
-      v.currentTime = 0.5;
-    } else if (proche) void v.play().catch(() => undefined);
-    else v.pause();
-  }, [proche, src]);
+      boucle.pause();
+      boucle.currentTime = 0.5;
+      setAffiche(`b-${humeur}`);
+      return;
+    }
+    if (!proche) {
+      boucle.pause();
+      entree?.pause();
+      return;
+    }
+
+    const montrer = (cle: string) => () => setAffiche(cle);
+    const lancerBoucle = () => {
+      boucle.currentTime = 0;
+      boucle.addEventListener('playing', montrerBoucle, { once: true });
+      void boucle.play().catch(() => undefined);
+    };
+    const montrerBoucle = montrer(`b-${humeur}`);
+    const montrerEntree = montrer(`e-${humeur}`);
+
+    if (entree) {
+      entree.currentTime = 0;
+      entree.addEventListener('playing', montrerEntree, { once: true });
+      entree.addEventListener('ended', lancerBoucle, { once: true });
+      void entree.play().catch(lancerBoucle);
+    } else lancerBoucle();
+
+    return () => {
+      boucle.removeEventListener('playing', montrerBoucle);
+      entree?.removeEventListener('playing', montrerEntree);
+      entree?.removeEventListener('ended', lancerBoucle);
+    };
+  }, [ext, vus, humeur, proche]);
+
+  const pistes = vus.flatMap((h) => [
+    { cle: `b-${h}`, src: `/avatars/${id}-${h}.${ext}`, boucle: true },
+    ...(AVEC_ENTREE.includes(h) ? [{ cle: `e-${h}`, src: `/avatars/${id}-${h}-entree.${ext}`, boucle: false }] : [])
+  ]);
+
+  // Le cercle (cx, cy, r) de la vidéo de 400 px remplit la bulle.
+  const [cx, cy, r] = CADRES[id][humeur];
+  const place = cadre
+    ? { width: `${(400 / (2 * r)) * 100}%`, left: `${(-(cx - r) / (2 * r)) * 100}%`, top: `${(-(cy - r) / (2 * r)) * 100}%` }
+    : { width: '100%', left: '0%', top: '0%' };
 
   return (
-    <span ref={ref} aria-hidden className={`block ${className}`}>
-      {src && <video ref={video} src={src} muted loop playsInline autoPlay preload="auto" className="size-full object-contain" />}
+    <span ref={ref} aria-hidden className={`relative block ${cadre ? 'size-full' : ''} ${className}`}>
+      <span className="cadre absolute block aspect-square" style={place}>
+        {ext &&
+          pistes.map((p) => (
+            <video
+              key={p.cle}
+              ref={(v) => {
+                videos.current[p.cle] = v;
+              }}
+              src={p.src}
+              muted
+              loop={p.boucle}
+              playsInline
+              preload="auto"
+              className="absolute inset-0 size-full"
+              style={{ opacity: affiche === p.cle ? 1 : 0 }}
+            />
+          ))}
+      </span>
     </span>
   );
 }
 
 /**
- * La bulle du bureau : le disque noir, l'avatar qui en déborde (comme dans
+ * La bulle du bureau : le disque noir, l'avatar recadré dedans (comme dans
  * l'app, `Bulle.tsx`) et l'anneau à la couleur de son humeur.
  */
 export function Bulle({ id = 'tako', humeur = 'repos', className = '' }: { id?: Id; humeur?: Humeur; className?: string }) {
   return (
     <span
-      className={`bulle relative block aspect-square rounded-full bg-[#0b0c0e] ${humeur === 'accord' ? 'ping' : ''} ${humeur === 'fini' ? 'joie' : ''} ${className}`}
+      className={`bulle relative block aspect-square rounded-full bg-[#0b0c0e] ${humeur === 'accord' ? 'ping' : ''} ${className}`}
       data-humeur={humeur}
       style={{ '--anneau': COULEURS[humeur] } as React.CSSProperties}
     >
-      <Anim id={id} pose="bulle" className="debord" />
+      <span className="absolute inset-0 overflow-hidden rounded-full">
+        <Anim id={id} humeur={humeur} cadre />
+      </span>
     </span>
   );
 }
@@ -91,7 +185,7 @@ export function TakoAccueil({ className = '' }: { className?: string }) {
         className="flotte block w-full cursor-pointer"
       >
         <span key={saut} className={`block ${saut ? 'saute' : ''}`}>
-          <Anim id="tako" pose="coin" className="aspect-[954/858] w-full" />
+          <Anim id="tako" className="aspect-square w-full" />
         </span>
       </button>
     </div>
@@ -99,20 +193,20 @@ export function TakoAccueil({ className = '' }: { className?: string }) {
 }
 
 const ETAPES: { id: Humeur; nom: string; texte: string }[] = [
-  { id: 'repos', nom: 'Au repos', texte: 'Il flotte, respire, cligne de l’œil. L’anneau reste lavande.' },
-  { id: 'ecoute', nom: 'Il t’écoute', texte: 'Tu as appuyé sur Alt+Maj+E. Il tend l’oreille.' },
-  { id: 'reflechit', nom: 'Il réfléchit', texte: 'Il lit ton projet et prépare sa réponse.' },
-  { id: 'bosse', nom: 'Il bosse', texte: 'Il écrit, lance, cherche. Tu peux lui écrire en même temps.' },
-  { id: 'accord', nom: 'Il attend ton accord', texte: 'Une action à valider : la bulle pulse jusqu’à ce que tu répondes.' },
-  { id: 'note', nom: 'Il prend des notes', texte: 'Le projet dort depuis 45 minutes : il résume où vous en êtes, pour repartir léger.' },
+  { id: 'repos', nom: 'Au repos', texte: 'Gros plan sur son visage : il respire, cligne de l’œil. L’anneau reste lavande.' },
+  { id: 'ecoute', nom: 'Il t’écoute', texte: 'Tu as appuyé sur Alt+Maj+E. Il recule un peu et tend l’oreille.' },
+  { id: 'reflechit', nom: 'Il réfléchit', texte: 'Un point d’interrogation au-dessus de la tête : il lit ton projet et prépare sa réponse.' },
+  { id: 'bosse', nom: 'Il bosse', texte: 'Son clavier apparaît : il écrit, lance, cherche. Tu peux lui écrire en même temps.' },
+  { id: 'accord', nom: 'Il attend ton accord', texte: 'Une action à valider : il te fait coucou et la bulle pulse jusqu’à ce que tu répondes.' },
+  { id: 'note', nom: 'Il prend des notes', texte: 'Carnet et stylo : le projet dort depuis 45 minutes, il résume où vous en êtes pour repartir léger.' },
   { id: 'fini', nom: 'C’est fait', texte: 'Il saute de joie, puis revient au repos.' }
 ];
 
 /**
  * Un tour de Tako joué en boucle, jusqu'à ce qu'on choisisse soi-même une
  * humeur : la boucle montre que la couleur raconte où il en est, le clic
- * laisse vérifier chaque état à son rythme. Chaque humeur a son geste
- * (`.bulle[data-humeur]` dans `globals.css`).
+ * laisse vérifier chaque état à son rythme. Chaque humeur a son geste,
+ * joué par la vidéo d’argile de cette humeur.
  */
 export function Humeurs() {
   const [i, setI] = useState(0);
@@ -166,7 +260,7 @@ const AVATARS: { id: Id; nom: string; qui: string; ton: string}[] = [
 ];
 
 /**
- * Les avatars côte à côte, dessinés à la main comme dans l'app. Cliquer
+ * Les avatars côte à côte, en argile comme dans l'app. Cliquer
  * l'un le fait sauter.
  */
 export function Avatars() {
@@ -182,7 +276,7 @@ export function Avatars() {
               className="avatar block h-64 w-full cursor-pointer lg:h-72"
             >
               <span key={saut[0] === n ? saut[1] : 0} className={`flotte block size-full ${saut[0] === n ? 'saute' : ''}`} style={{ animationDelay: `${n * -1.3}s` }}>
-                <Anim id={a.id} pose="coin" className="size-full" />
+                <Anim id={a.id} className="mx-auto aspect-square h-full" />
               </span>
             </button>
             <h3 className="headline mt-8 text-[34px]">{a.nom}</h3>

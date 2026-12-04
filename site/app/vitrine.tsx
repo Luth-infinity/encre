@@ -187,7 +187,7 @@ function DemoCote() {
           <i className="size-4 rounded-full bg-arc" />
         </span>
       </div>
-      <Anim id="tako" pose="coin" className="flotte absolute -bottom-[4%] right-[-3%] aspect-[954/858] w-[34%]" />
+      <Anim id="tako" className="flotte absolute -bottom-[4%] right-[-3%] aspect-square w-[34%]" />
     </div>
   );
 }
@@ -313,7 +313,7 @@ export default async function Vitrine() {
           <div className="mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
             <div className="text-center sm:text-left">
               <p className="mb-6 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-[13px] font-semibold">
-                <i className="point travaille" /> Nouveau : Tako, Nori et Momo dessinés à la main, tes projets en cartes
+                <i className="point travaille" /> Nouveau : Tako, Nori et Momo en argile, un geste par humeur
               </p>
               <h1 className="headline text-[12vw] sm:text-[78px] lg:text-[96px]">
                 Claude Code,
@@ -351,10 +351,10 @@ export default async function Vitrine() {
               <Carte version="0.7.4" titre="Tout se règle sous le champ" texte="Le compte, ce que l’avatar peut faire seul, le modèle et tes limites : juste sous le champ, sans fouiller dans les menus.">
                 <DemoReglette />
               </Carte>
-              <Carte version="0.7.6" titre="Dessinés à la main" texte="Tako, Nori et Momo ont un vrai dessin, qui bouge : ils respirent, ondulent et clignent de l’œil, de la bulle à l’accueil.">
+              <Carte version="0.8.0" titre="En argile, avec un geste par humeur" texte="Tako, Nori et Momo sont en pâte à modeler 3D. Au repos, leur visage en gros plan ; quand ils travaillent, ils reculent pour te montrer ce qu’ils font.">
                 <div className="flex items-end justify-center gap-2">
-                  <Anim id="nori" pose="coin" className="flotte h-36 aspect-[888/954]" />
-                  <Anim id="momo" pose="coin" className="flotte h-32 aspect-[745/870]" />
+                  <Anim id="nori" humeur="note" className="h-40 aspect-square" />
+                  <Anim id="momo" humeur="bosse" className="h-36 aspect-square" />
                 </div>
               </Carte>
               <Carte large version="0.7.8" titre="En plein écran, il se met sur le côté" texte="Ton compagnon se tient en entier dans la marge de droite, à côté de la conversation. Il flotte, saute de joie quand c’est fini, et le fil reste dégagé.">
@@ -386,7 +386,7 @@ export default async function Vitrine() {
           <div className="mx-auto max-w-6xl rounded-[36px] bg-canvas px-5 py-16 sm:px-12">
             <h2 className="headline max-w-[16ch] text-[44px] sm:text-[64px]">Trois têtes, un seul Claude.</h2>
             <p className="mt-4 max-w-[52ch] text-[15px] leading-relaxed text-ink-soft">
-              Chaque compte Claude choisit son avatar : son dessin, son nom, sa voix et son ton. Survole-les, clique-les.
+              Chaque compte Claude choisit son avatar : son personnage, son nom, sa voix et son ton. Survole-les, clique-les.
             </p>
             <div className="mt-14">
               <Avatars />

@@ -59,6 +59,10 @@ d'instance unique ferme le test aussitôt).
    une release brouillon, puis la publie. Windows se met à jour seul
    (`electron-updater`) ; macOS non (Squirrel.Mac veut une app signée) : on
    reprend le `.dmg` sur le site.
+   Installer à la main depuis une session lancée **dans** Encre : `Encre-Setup-x.y.z.exe /S`
+   avec Encre ouvert ne remplace rien (`app.asar` reste l'ancien, sans erreur). Lancer à part un
+   script qui attend, ferme Encre (`Stop-Process -Force`), installe avec `-Wait` puis relance,
+   et contrôler `DisplayVersion` dans le registre (04/12).
 3. **Ajouter la version au journal du site** (`site/app/journal.ts`) : un
    titre, une ou deux phrases sur ce que ça change pour l'utilisateur, les
    points. Les notes GitHub étaient vides et le journal n'affichait que des
@@ -67,9 +71,12 @@ d'instance unique ferme le test aussitôt).
    téléchargement, eux, viennent des releases GitHub. `cd site && vercel --prod`, **puis** `vercel alias set <url> encre-app.vercel.app`
    (l'adresse publique est un alias posé à la main). Plus de fond de bulles
    3D ni de three.js (jugé « cheap », retiré le 02/12) ; les trois
-   avatars en vidéo (`site/public/avatars/`, mêmes boucles que l'app, WebM, et
-   `.mov` HEVC alpha pour Safari ; `Anim` dans `tako.tsx`, chargées près de l'écran
-   par `useProche`), un geste CSS par humeur sur la bulle (`.bulle[data-humeur]`). Captures sans
+   avatars en argile (`site/public/avatars/<id>-<humeur>[-entree].webm`, copies des
+   `*-argile-*` de l'app ; `.mov` HEVC alpha pour Safari, faits par l'action
+   « Avatars pour Safari » sur un Mac de GitHub, VideoToolbox : le libx265 de
+   Windows refuse l'alpha). `Anim` dans `tako.tsx` joue le pouf puis la boucle, et
+   la bulle reprend les `cadres` de `poulpe2d.ts` (`CADRES`, à recopier s'ils
+   changent). Plus de geste CSS par humeur : la vidéo le fait. Captures sans
    écran : une fenêtre Electron `offscreen: true` (cachée, le poulpe ne se
    dessine pas : `document.hidden`). Protection Vercel retirée
    le 07/11 (sinon le site demande une connexion). Checklist anti
