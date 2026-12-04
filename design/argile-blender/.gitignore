@@ -1,0 +1,10 @@
+# Rendus image par image (centaines de Mo) : se refont avec rendu_humeurs.py
+humeurs/
+humeurs_v1/
+boucle/
+app/
+# GIF lourds : les MP4 du même nom suffisent pour montrer
+tako-humeurs.gif
+tako-accessoires.gif
+tako-boucle.gif
+humeurs.log

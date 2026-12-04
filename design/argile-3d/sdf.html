@@ -10,7 +10,9 @@ import * as THREE from 'three'
 
 const q = new URLSearchParams(location.search)
 const W = +q.get('w') || 800, H = +q.get('h') || 800
-const DUREE = 4, NB = 8, NP = 34
+const DUREE = 4, NB = 8, NP = 36
+// à partir de ce segment, le bout de la volute (union franche avec le reste du bras)
+const COUPE = Math.round((NP - 1) * 0.82)
 
 const renderer = new THREE.WebGLRenderer({ alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: true })
 renderer.setSize(W, H); renderer.setPixelRatio(1)
@@ -18,12 +20,12 @@ document.body.appendChild(renderer.domElement)
 
 const bras = Array.from({ length: NB * NP }, () => new THREE.Vector4())
 const bornes = Array.from({ length: NB }, () => new THREE.Vector4())
-const cam = { pos: new THREE.Vector3(0, 3.0, 11.5), cible: new THREE.Vector3(0, 1.35, 0) }
+const cam = { pos: new THREE.Vector3(0, 3.0, 11.5), cible: new THREE.Vector3(0, 1.45, 0) }
 const f = cam.cible.clone().sub(cam.pos).normalize(), d = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize(), h = new THREE.Vector3().crossVectors(d, f)
 
 const uniforms = {
   res: { value: new THREE.Vector2(W, H) }, bras: { value: bras }, bornes: { value: bornes },
-  teteY: { value: 1.92 }, souffle: { value: 0 }, cligne: { value: 1 },
+  teteY: { value: 1.84 }, souffle: { value: 0 }, cligne: { value: 1 },
   camPos: { value: cam.pos }, camMat: { value: new THREE.Matrix3().set(d.x, h.x, f.x, d.y, h.y, f.y, d.z, h.z, f.z) },
   focale: { value: 1 / Math.tan((17 / 2) * Math.PI / 180) },
 }
@@ -32,9 +34,9 @@ const frag = /* glsl */`
 precision highp float;
 uniform vec2 res; uniform vec4 bras[${NB * NP}]; uniform vec4 bornes[${NB}];
 uniform float teteY, souffle, cligne, focale; uniform vec3 camPos; uniform mat3 camMat;
-const vec3 LUM = normalize(vec3(0.05, 0.7, 0.72));
+const vec3 LUM = normalize(vec3(-0.35, 0.55, 0.76));
 bool avecYeux = true;   // les ombres ignorent les yeux : sinon une traînée sombre sur la joue
-const vec3 RT = vec3(1.09, 1.03, 1.04);
+const vec3 RT = vec3(1.16, 1.04, 1.1);
 
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 float sdEll(vec3 p, vec3 r) { float k0 = length(p / r), k1 = length(p / (r * r)); return k0 * (k0 - 1.0) / k1; }
@@ -47,37 +49,54 @@ float sdRoundCone(vec3 p, vec3 a, vec3 b, float r1, float r2) {
   if (sign(y) * a2 * y2 < k) return sqrt(x2 + y2) * il2 - r1;
   return (sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
 }
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float bruit(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// le feutre : une surface qui n'est jamais parfaitement lisse, d'où le grain qui accroche la lumière
+vec3 grain(vec3 p, vec3 n) {
+  const float e = 0.004;   vec3 g = vec3(bruit((p + vec3(e,0,0)) * 230.0), bruit((p + vec3(0,e,0)) * 230.0), bruit((p + vec3(0,0,e)) * 230.0)) - bruit(p * 230.0);
+  g -= n * dot(g, n); return normalize(n - g * 0.55);
+}
 vec3 centreTete() { return vec3(0.0, teteY, 0.0); }
 vec3 rTete() { return RT * vec3(1.0 + souffle * 0.01, 1.0 - souffle * 0.01, 1.0 + souffle * 0.01); }
-// sourire : arc creusé dans l'argile (coordonnées du visage)
-float dBouche(vec3 q) { vec2 c = vec2(0.0, -0.09); float d = abs(length(q.xy - c) - 0.12); return q.y < c.y - 0.05 ? d : 1.0; }
+// sourire : arc à bouts ronds (un trait coupé net faisait « carré »), distance au bord du trait
+float dBouche(vec3 q) {
+  vec2 p = q.xy - vec2(0.0, -0.045); p.x = abs(p.x); p.y = -p.y;
+  const float ra = 0.135, a = 1.08; vec2 sc = vec2(sin(a), cos(a));
+  return ((sc.y * p.x > sc.x * p.y) ? length(p - sc * ra) : abs(length(p) - ra)) - 0.021;
+}
 vec3 oeil(float s) { return vec3(s * 0.47, -0.06, 0.0); }
 
 vec2 carte(vec3 p) {
   vec3 q = p - centreTete();
   float tete = sdEll(q, rTete());
-  if (q.z > 0.5) tete += 0.009 * smoothstep(0.026, 0.0, dBouche(q));
+  if (q.z > 0.5) tete += 0.013 * smoothstep(0.012, -0.014, dBouche(q));
   float corps = tete, tous = 1e5;
   for (int i = 0; i < ${NB}; i++) {
     vec4 b = bornes[i];
-    if (length(p - b.xyz) - b.w > min(corps, tous) + 0.25) continue;
-    float da = 1e5;
+    if (length(p - b.xyz) - b.w > min(corps, tous) + 0.35) continue;
+    // le bout de la volute vient se poser contre la spire : union franche, sinon il s'y colle en une boule
+    float dt = 1e5, db = 1e5;
     for (int j = 0; j < ${NP - 1}; j++) {
       vec4 a = bras[i * ${NP} + j], c = bras[i * ${NP} + j + 1];
-      da = smin(da, sdRoundCone(p, a.xyz, c.xyz, a.w, c.w), 0.04);
+      float s = sdRoundCone(p, a.xyz, c.xyz, a.w, c.w);
+      if (j < ${COUPE}) dt = smin(dt, s, 0.012); else db = min(db, s);
     }
-    tous = smin(tous, da, 0.1);
+    tous = smin(tous, smin(dt, db, 0.006), 0.035);
   }
-  // pli doux entre la tête et les bras, comme une boule posée sur la pâte
-  corps = smin(tete, tous, 0.08);
+  // la tête se prolonge dans les bras sans pli, comme une seule pâte
+  corps = smin(tete, tous, 0.09);
   vec2 r = vec2(corps, 1.0);
   if (avecYeux) for (int s = -1; s <= 1; s += 2) {
     vec3 o = oeil(float(s)); o.z = rTete().z * sqrt(max(0.0, 1.0 - pow(o.x / rTete().x, 2.0) - pow(o.y / rTete().y, 2.0))) - 0.035;
     // un ellipsoïde trop aplati fausse la distance (bande sur la tête) : œil fermé = petit trait arrondi
     float ry = 0.14 * cligne; vec3 e = q - o;
     float de = ry > 0.035 ? sdEll(e, vec3(0.09, ry, 0.07)) : length(vec3(e.x - clamp(e.x, -0.08, 0.08), e.y + 5.0 * e.x * e.x - 0.01, e.z - 0.03)) - 0.017;
-    // liseré clair autour de la bille, un peu plus large en bas et vers l'extérieur
-    if (ry > 0.035) { float dl = sdEll(e - vec3(float(s) * 0.006, -0.007, -0.012), vec3(0.104, ry + 0.015, 0.065)); if (dl < r.x) r = vec2(dl, 3.0); }
+    // la bille est sertie dans l'argile : un léger bourrelet de pâte, sans liseré blanc
+    if (ry > 0.035) { float dl = sdEll(e - vec3(0.0, -0.004, -0.03), vec3(0.102, ry + 0.014, 0.05)); r.x = smin(r.x, dl, 0.035); }
     if (de < r.x) r = vec2(de, 2.0);
   }
   return r;
@@ -93,28 +112,28 @@ float ombreDouce(vec3 ro, vec3 rd) {
 }
 float occ(vec3 p, vec3 n) {
   avecYeux = false; float o = 0.0, s = 1.0;
-  for (int i = 0; i < 6; i++) { float hh = 0.02 + 0.09 * float(i); o += (hh - carte(p + n * hh).x) * s; s *= 0.8; }
+  for (int i = 0; i < 6; i++) { float hh = 0.02 + 0.1 * float(i); o += (hh - carte(p + n * hh).x) * s; s *= 0.82; }
   avecYeux = true; return clamp(1.0 - 1.6 * o, 0.0, 1.0);
 }
 void main() {
   vec2 uv = (2.0 * gl_FragCoord.xy - res) / res.y;
   vec3 ro = camPos, rd = normalize(camMat * vec3(uv, focale));
   // boîte englobante : on ne lance le rayon que s'il passe près du perso
-  vec3 oc = ro - vec3(0.0, 1.35, 0.0); float bq = dot(oc, rd), cq = dot(oc, oc) - 2.8 * 2.8, disc = bq * bq - cq;
+  vec3 oc = ro - vec3(0.0, 1.45, 0.0); float bq = dot(oc, rd), cq = dot(oc, oc) - 2.8 * 2.8, disc = bq * bq - cq;
   float t = disc > 0.0 ? max(0.0, -bq - sqrt(disc)) : 1e5; vec2 m = vec2(0.0);
   if (t < 1e4) for (int i = 0; i < 220; i++) { m = carte(ro + rd * t); if (m.x < 0.0004 * t) break; t += m.x * 0.9; if (t > 20.0) { t = 1e5; break; } }
   if (t > 1e4) {
     // sol transparent : seulement l'ombre et le contact
     if (rd.y >= 0.0) { gl_FragColor = vec4(0.0); return; }
     vec3 p = ro + rd * (-ro.y / rd.y);
-    float a = (1.0 - ombreDouce(p, LUM)) * 0.22 + (1.0 - occ(p, vec3(0, 1, 0))) * 0.35;
+    float a = (1.0 - ombreDouce(p, normalize(vec3(-0.1, 1.0, 0.25)))) * 0.1 + (1.0 - occ(p, vec3(0, 1, 0))) * 0.3;
     a *= smoothstep(4.0, 1.5, length(p.xz));
     gl_FragColor = vec4(vec3(0.16, 0.14, 0.22) * a, a); return;
   }
-  vec3 p = ro + rd * t, n = normale(p), q = p - centreTete();
-  float sh = ombreDouce(p + n * 0.01, LUM), ao = occ(p, n);
-  float dif = pow(clamp(dot(n, LUM) * 0.55 + 0.45, 0.0, 1.0), 1.4) * mix(0.7, 1.0, sh);
-  float ciel = 0.55 + 0.45 * n.y, fre = pow(1.0 - max(dot(n, -rd), 0.0), 2.5);
+  vec3 p = ro + rd * t, n0 = normale(p), q = p - centreTete(); vec3 n = m.y < 1.5 ? grain(p, n0) : n0;
+  float sh = ombreDouce(p + n0 * 0.01, LUM), ao = occ(p, n0);
+  float dif = pow(clamp(dot(n, LUM) * 0.55 + 0.45, 0.0, 1.0), 1.3) * mix(0.8, 1.0, sh);
+  float ciel = 0.75 + 0.25 * n.y, fre = pow(1.0 - max(dot(n0, -rd), 0.0), 1.8);
   vec3 col;
   if (m.y > 2.5) {
     vec3 rf = reflect(rd, n);
@@ -122,20 +141,24 @@ void main() {
   } else if (m.y > 1.5) {
     // bille noire brillante : reflet net de la lumière principale + reflet doux du ciel
     vec3 rf = reflect(rd, n);
-    col = vec3(0.01, 0.008, 0.016) + vec3(0.03, 0.028, 0.04) * ciel;
+    col = vec3(0.004, 0.003, 0.008) + vec3(0.012, 0.01, 0.02) * ciel + vec3(0.03, 0.025, 0.05) * pow(clamp(-n.y, 0.0, 1.0), 2.0);
     col += vec3(1.0) * smoothstep(0.93, 0.95, dot(rf, normalize(vec3(-0.35, 0.45, 0.82))));
     col += vec3(0.9) * smoothstep(0.985, 0.99, dot(rf, normalize(vec3(0.3, -0.4, 0.87))));
   } else {
-    vec3 alb = vec3(0.44, 0.35, 0.66);
-    alb *= 1.0 + 0.04 * (fract(sin(dot(floor(q * 260.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5);   // grain de feutre
+    vec3 alb = vec3(0.5, 0.4, 0.74);
+    // grain de feutre : deux tailles de bruit, assez pour se voir de près sans faire sale
+    float g1 = fract(sin(dot(floor(q * 420.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float g2 = fract(sin(dot(floor(q * 130.0), vec3(39.346, 11.135, 83.155))) * 24634.6345);
+    alb *= 1.0 + 0.06 * (g1 - 0.5) + 0.03 * (g2 - 0.5);
     if (q.z > 0.0) {
-      for (int s = -1; s <= 1; s += 2) { vec2 dd = q.xy - vec2(float(s) * 0.6, -0.26); alb = mix(alb, vec3(1.0, 0.45, 0.58), 0.55 * exp(-dot(dd, dd) / 0.009)); }
-      alb = mix(alb, vec3(0.2, 0.14, 0.36), smoothstep(0.02, 0.011, dBouche(q)));
+      for (int s = -1; s <= 1; s += 2) { vec2 dd = q.xy - vec2(float(s) * 0.6, -0.25); alb = mix(alb, vec3(0.95, 0.5, 0.62), 0.5 * exp(-dot(dd, dd) / 0.01)); }
+      alb = mix(alb, vec3(0.2, 0.15, 0.36), smoothstep(0.004, -0.006, dBouche(q)));
     }
-    col = alb * (1.0 * dif * vec3(1.0, 0.99, 0.98) + 0.55 * ciel * ao * vec3(0.95, 0.95, 1.0));
-    col += alb * 0.15 * clamp(-n.y, 0.0, 1.0) * ao;      // rebond du sol
-    col += fre * 0.04 * vec3(0.95, 0.92, 1.0) * ao;       // velours sur les bords
-    col *= mix(0.6, 1.0, ao);
+    col = alb * (1.0 * dif * vec3(1.0, 0.99, 0.98) + 0.45 * ciel * mix(0.6, 1.0, ao) * vec3(0.95, 0.95, 1.0));
+    col += alb * 0.18 * clamp(-n.y, 0.0, 1.0) * ao;      // rebond du sol
+    col += fre * 0.2 * vec3(0.8, 0.74, 1.0) * mix(0.5, 1.0, ao);       // velours sur les bords
+    // les creux (sillon des volutes, entre les bras) s'assombrissent nettement, le reste reste clair
+    col *= mix(0.68, 1.0, smoothstep(0.0, 0.85, ao));
   }
   col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
   gl_FragColor = vec4(col, 1.0);
@@ -149,30 +172,37 @@ const cligne = (t) => { const e = Math.abs(t - 2.7); return e < 0.12 ? 0.1 + 0.9
 function anim(t) {
   const w = (2 * Math.PI * t) / DUREE
   uniforms.souffle.value = Math.sin(w * 2)
-  uniforms.teteY.value = 1.92 + Math.sin(w) * 0.02
+  uniforms.teteY.value = 1.84 + Math.sin(w) * 0.02
   uniforms.cligne.value = cligne(t)
   // par paire, de l'avant vers l'arrière : écart au pied, hauteur du centre de la volute, rayon, angle d'entrée
   // (0 = arrive d'en haut et roule au sol ; π/2 = arrive à plat et se relève, comme les bras du fond sur la planche)
-  const PAIRES = [[0.74, 0.3, 0.18, 0], [0.98, 0.5, 0.2, 0.5], [1.18, 0.86, 0.19, 1.45], [0.55, 0.36, 0.18, 0.3]]
+  const PAIRES = [[0.8, 0.2, 0.17, 0], [1.08, 0.36, 0.19, 0.9], [1.26, 0.9, 0.17, 1.45], [0.6, 0.2, 0.16, 0.3]]
   for (let i = 0; i < NB; i++) {
     const a = (i / NB) * Math.PI * 2 + Math.PI / NB, dx = Math.sin(a), dz = Math.cos(a), ph = w + i * 0.85
     const [rf, cy, R0, th0] = PAIRES[Math.min(i, NB - 1 - i)]
     // la volute se voit de face : elle roule vers le côté du bras, presque dans le plan de l'écran
     const sx = Math.sign(dx), cl = Math.hypot(1, 0.3 * dz), cx = sx / cl, cz = (0.3 * dz) / cl
-    const R = R0 * (1 + Math.sin(ph) * 0.05), tours = 1.5 + Math.sin(ph + 1) * 0.08
+    const R = R0 * (1 + Math.sin(ph) * 0.05), tours = 2.1 + Math.sin(ph + 1) * 0.06
+    // normale du plan de la volute, tournée vers nous : le bout s'y soulève pour se poser sur la spire
+    const nx = -cz * sx, nz = cx * sx
     const C = new THREE.Vector3(dx * rf + cx * R * Math.cos(th0), cy, dz * rf + cz * R * Math.cos(th0))
     const pt = (th, rr) => new THREE.Vector3(C.x - cx * rr * Math.cos(th), C.y - rr * Math.sin(th), C.z - cz * rr * Math.cos(th))
     const F = pt(th0, R), tg = new THREE.Vector3(cx * Math.sin(th0), -Math.cos(th0), cz * Math.sin(th0))
     // départ sous la tête, sans cou : courbe de Bézier qui arrive dans le sens de la volute
-    const S = new THREE.Vector3(dx * 0.3, 1.4, dz * 0.3), k1 = S.clone().add(new THREE.Vector3(dx * 0.45, -0.25, dz * 0.45)), k2 = F.clone().addScaledVector(tg, -0.35)
+    const S = new THREE.Vector3(dx * 0.58, 1.22, dz * 0.58), k1 = S.clone().add(new THREE.Vector3(dx * 0.12, -0.45, dz * 0.12)), k2 = F.clone().addScaledVector(tg, -0.35)
     const c = new THREE.Vector3(); let rmax = 0
     for (let k = 0; k < NP; k++) {
       const u = k / (NP - 1); let P
       if (u <= 0.4) { const v = u / 0.4, m = 1 - v; P = S.clone().multiplyScalar(m * m * m).addScaledVector(k1, 3 * m * m * v).addScaledVector(k2, 3 * m * v * v).addScaledVector(F, v * v * v) }
-      else { const v = (u - 0.4) / 0.6; P = pt(th0 + v * tours * Math.PI, R * (1 - v * 0.55)) }
+      else {
+        const v = (u - 0.4) / 0.6, l = Math.min(1, Math.max(0, (v - 0.5) / 0.35))
+        P = pt(th0 + v * tours * Math.PI, R * (1 - v * 0.7))
+        P.x += nx * 0.09 * l; P.z += nz * 0.09 * l
+      }
       const lat = Math.sin(ph - u * 2.5) * 0.03 * u
       P.x += dz * lat; P.z -= dx * lat
-      const ray = 0.075 + 0.2 * (1 - u) ** 1.2
+      // épais sous la tête, plus fin en entrant dans la volute, bout arrondi
+      const ray = u <= 0.4 ? 0.27 - 0.1 * (u / 0.4) ** 1.3 : 0.17 - 0.06 * ((u - 0.4) / 0.6) ** 1.2
       bras[i * NP + k].set(P.x, P.y, P.z, ray); c.add(bras[i * NP + k]); rmax = Math.max(rmax, ray)
     }
     c.divideScalar(NP); let ext = 0

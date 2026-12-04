@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { avatarDe, type Espece, type Humeur } from '@shared/types'
 import { COULEURS } from './poulpe'
-import { creerPoulpe2D } from './poulpe2d'
+import { creerPoulpe2D, type Poulpe2D } from './poulpe2d'
 
 const NOMS: Record<Humeur, string> = {
   repos: 'Au repos', ecoute: 'Écoute', reflechit: 'Réfléchit', bosse: 'Bosse', accord: 'Attend ton accord', fini: 'Fini', note: 'Écrit ses notes'
@@ -14,6 +14,9 @@ const NOMS: Record<Humeur, string> = {
  */
 export default function Bulle(): JSX.Element {
   const [humeur, setHumeur] = useState<Humeur>('repos')
+  // Tako en argile change de geste et de cadrage avec l'humeur ; lue aussi à la création du dessin.
+  const humeurRef = useRef<Humeur>('repos')
+  humeurRef.current = humeur
   const [presse, setPresse] = useState(false)
   /** Chaque clic relance l'onde, les gouttes et le rebond (la clé change). */
   const [clic, setClic] = useState(0)
@@ -22,11 +25,14 @@ export default function Bulle(): JSX.Element {
   const [espece, setEspece] = useState<Espece | null>(null)
   // La vidéo passe par un canvas : un <video loop> clignotait à chaque tour de boucle.
   const debord = useRef<HTMLCanvasElement>(null)
+  const poulpe = useRef<Poulpe2D | null>(null)
   useEffect(() => {
     if (!espece || !debord.current) return
-    const p = creerPoulpe2D(debord.current, 'debord', 'repos', espece)
-    return () => p.detruire()
+    const p = creerPoulpe2D(debord.current, 'debord', humeurRef.current, espece)
+    poulpe.current = p
+    return () => { p.detruire(); poulpe.current = null }
   }, [espece])
+  useEffect(() => poulpe.current?.humeur(humeur), [humeur])
 
   useEffect(() => {
     // L'avatar du compte en cours ; le main recharge la bulle quand il change.

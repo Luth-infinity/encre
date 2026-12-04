@@ -13,7 +13,7 @@ Parmi les trois pistes (`../argile/`) :
 
 C'est la **A** qui a été retenue, avec des **yeux noirs en volume** (des billes brillantes) : les yeux plats faisaient « trop 2D ».
 
-La référence à suivre au plus près est `../argile/reference-tako.png`.
+La référence à suivre au plus près est `../argile/reference-trio.png` (les trois persos, envoyée par Lucas le 03/12), et `../argile/reference-tako.png` pour Tako seul.
 
 ## À voir
 
@@ -44,14 +44,15 @@ La référence à suivre au plus près est `../argile/reference-tako.png`.
 | Taille et forme de la tête | `RT` (rayons x, y, z) |
 | Hauteur de la tête | `teteY` (uniform et `anim()`) |
 | Yeux : écart et hauteur | `oeil()` |
-| Yeux : taille, liseré clair | dans `carte()`, `sdEll(e, …)` et `dl` |
+| Yeux : taille, bourrelet d'argile autour | dans `carte()`, `sdEll(e, …)` et `dl` |
 | Reflets des yeux | `main()`, branche `m.y > 1.5` |
-| Bouche | `dBouche()` (centre, rayon) |
+| Bouche | `dBouche()` : arc à bouts ronds (centre, rayon `ra`, ouverture `a`, épaisseur) |
 | Joues | `main()`, `vec2(float(s) * 0.6, -0.26)` |
 | Couleur de l'argile | `alb` dans `main()` |
 | Lumière | `LUM` |
 | Caméra | `cam` (position, cible) et `focale` (17°) |
-| Bras | `PAIRES` dans `anim()` |
+| Bras | `PAIRES` et `ray` (épaisseur le long du bras) dans `anim()` |
+| Bout de la volute | `COUPE` (début du bout, union franche) et soulèvement `nx`, `nz` |
 
 `PAIRES` liste les quatre paires de bras, de l'avant vers l'arrière. Pour chacune, on règle :
 - l'écart du pied ;
@@ -72,6 +73,28 @@ La boucle dure 4 s. On y trouve :
 L'œil fermé est une **arche** (trait arrondi courbé), jamais un ellipsoïde écrasé : celui-ci faussait la distance et dessinait une bande sur la tête.
 
 Les yeux sont exclus des ombres et de l'occlusion (`avecYeux`). Sinon, une traînée sombre apparaissait sous l'œil pendant le clignement.
+
+### Retours du 03/12 et corrections
+
+| Retour de Lucas | Correction |
+|---|---|
+| Les yeux avaient un fond blanc | Plus de liseré blanc : la bille noire est sertie dans un bourrelet d'argile (même matière que la peau), noir plus profond |
+| La bouche faisait « carré » | Arc à bouts ronds, plus épais, teinté violet foncé et légèrement creusé |
+| On voyait la limite entre le corps et les bras | Fondu tête-bras élargi (`smin` 0,17), bras qui partent sous la tête |
+| Les volutes « collées », pas de vraies tentacules | Le bras s'affine dans le coude, la volute fait un tour, le bout est uni **sans fondu** au reste (sillon visible) et se soulève un peu vers nous |
+| Pas les petites ombres | Lumière plus haute, ombre portée et occlusion plus marquées (sous la tête, entre les bras, dans les sillons) |
+
+### Deuxième passe du 03/12
+
+| Retour de Lucas | Correction |
+|---|---|
+| Un tentacule qu'on ne pourrait pas « déplier », collé | Chaque bras est **un tube presque constant** (0,27 sous la tête, 0,17 en entrant dans la volute, 0,11 au bout) qui se roule une fois ; la volute fait à peu près la largeur du bras (rayon 0,15 à 0,19) au lieu d'un escargot large et fin. Fondu entre les segments réduit (0,012) : le sillon de la spire se lit |
+| Bras collés en colonne (jupe) | Départ écarté sous la tête (rayon 0,58), fondu entre bras 0,035, tête-bras 0,09 : chaque bras reste un tube séparé, en V à l'avant |
+| Trop d'ombre, ça doit faire « mousse », lumière de face | Lumière presque de face (`LUM` -0,35, 0,55, 0,76), ombre `mix(0,8,1)`, creux `mix(0,68,1)`, ombre au sol légère |
+| Pas encore l'effet argile | Grain de feutre **dans la normale** (bruit lissé, échelle 230) qui accroche la lumière, bords rasants qui s'éclaircissent (velours), lavande plus franche (0,5, 0,4, 0,74) |
+| Tête pas pareille | Tête plus large et plus basse (`RT` 1,16 × 1,04 × 1,1, `teteY` 1,84), bras plus courts |
+
+Écarts connus : les bras avant sont encore des cylindres droits (sur la référence, ils gonflent un peu au milieu et s'écartent en V) ; la volute de la paire de côté ne remonte pas autant en crochet.
 
 ## Refaire le rendu
 
@@ -114,8 +137,7 @@ Pièges :
 
 - [ ] Retour de Lucas sur la version calée sur la référence.
 - [ ] Petits écarts restants :
-  - bras un peu plus épais à la racine ;
-  - grain de feutre plus visible ;
+  - bras un peu plus trapus et plus écartés (la référence est plus large) ;
   - le bras du fond qu'on aperçoit entre les deux bras de devant.
 - [ ] Nori (cloche festonnée, filaments) et Momo (branchies, pattes, queue) : même méthode, mêmes yeux et même visage.
 - [ ] Exporter en WebM VP9 avec transparence aux formats de l'app :

@@ -894,6 +894,21 @@ async function verifier(dossier: string): Promise<void> {
     await capturer('8-markdown-plein')
     return app.quit()
   }
+  // ENCRE_VERIF_HUMEURS=1 : la bulle passe par chaque humeur, puis revient au repos. Capturée pendant
+  // le recul (0,3 s) et une fois l'action en place (2,5 s) : `h-<humeur>-<ms>-bulle.png`.
+  if (process.env.ENCRE_VERIF_HUMEURS) {
+    cacherPanneau()
+    const b = laBulle()!
+    for (const h of ['ecoute', 'reflechit', 'bosse', 'accord', 'note', 'fini', 'repos'] as Humeur[]) {
+      changerHumeur(h)
+      let deja = 0
+      for (const ms of [300, 2500]) {
+        await attendre(ms - deja); deja = ms
+        writeFileSync(join(sortie, `h-${h}-${ms}-bulle.png`), (await b.webContents.capturePage()).toPNG())
+      }
+    }
+    return app.quit()
+  }
   // ENCRE_VERIF_BULLE=1 : la bulle réduite, cachée puis jetée hors de l'écran ; la sentinelle doit la ramener.
   if (process.env.ENCRE_VERIF_BULLE) {
     const b = laBulle()!
