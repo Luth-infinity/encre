@@ -106,10 +106,11 @@ def chemin(i, x, e):
     # avant que le « pouf » éclate
     h = humeur(); w = 2*math.pi*x; poids = lisse(0.0, 0.45, e); S, base = depart(i)
     if h == 'ecoute' and i == 1:
-        # bras tendu jusqu'à l'oreille, le bout recourbé vers l'avant comme une main en cornet
+        # un seul arc souple : le bras s'écarte, monte en s'inclinant vers la tête et la main se pose en
+        # cornet au-dessus de l'oreille (« je t'écoute »), sans coude marqué
         r = 0.02*math.sin(w)
-        pts = [Vector(p) for p in ((1.1, 1.15, 0.3), (1.52, 1.4, 0.3), (1.58, 1.82 + r, 0.18), (1.4, 2.06 + r, 0.1),
-                                   (1.24, 1.98 + r, 0.26), (1.3, 1.84 + r, 0.4))]
+        pts = [Vector(p) for p in ((1.1, 1.2, 0.3), (1.5, 1.4, 0.34), (1.72, 1.8, 0.36), (1.66, 2.25 + r, 0.36),
+                                   (1.44, 2.55 + r, 0.34), (1.18, 2.62 + r, 0.3))]
         return base + pts, poids
     if h == 'reflechit' and i == 1:
         # il se gratte le haut du crâne : le bout fait des allers-retours rapides, par salves
@@ -262,11 +263,30 @@ def pouf(e, centre, taille):
         a = j/11*2*math.pi + 0.3*t
         n.location = (math.cos(a)*R, -0.08*(j % 2) - 0.1, math.sin(a)*R*0.85)
         z = 2.3*taille*gonfle*(1.0 + 0.3*((j*7) % 3)/2)*(1 - 0.15*(j % 2)); n.scale = (z, z, z)
+def carnet_vers_lui(pente, lacet):
+    # couché devant lui comme le clavier, tourné d'un demi-tour sur lui-même : il le lit et y écrit de son
+    # côté (dressé face à nous, il écrivait « derrière », pas naturel) ; le stylo penche vers lui
+    return (Matrix.Rotation(pente, 3, 'X') @ Matrix.Rotation(math.pi + lacet, 3, 'Z')).to_euler()
 def matrice(o):
     return Matrix.LocRotScale(o.location, o.rotation_euler, o.scale)
+def ondes(x):
+    # l'arc le plus loin d'abord, puis les deux suivants (le son arrive vers l'oreille) ; ils restent un
+    # moment puis se rétractent ensemble
+    p = (2*x) % 1
+    for j in range(3):
+        n = bpy.data.objects.get(f'onde{j}')
+        if not n: continue
+        k = 2 - j; v = min(1.0, ressort((p - 0.08*k)/0.3))*(1 - lisse(0.72, 0.9, p))
+        n.hide_render = n.hide_viewport = v <= 0.02; n.scale = (max(v, 0.01),)*3
 def placer_accessoires(x, e, c):
     h = humeur(); w = 2*math.pi*x; _cibles.clear()
     montrer('pouf', False)
+    # écoute : trois arcs arrivent un à un vers la main en cornet, deux fois par boucle
+    o = montrer('ondes', h == 'ecoute')
+    if o and h == 'ecoute':
+        s = apparition(e); o.location = V(2.05, 2.1, 0.5); o.rotation_euler = (0, 0, 0); o.scale = (-0.8*s, 0.8*s, 0.8*s)  # « ((( » : le son vient de l'extérieur
+        ondes(x)
+        pouf(e, (1.75, 2.1, 0.5), 0.35)
     # « ? » au-dessus de la tête, du côté opposé au bras qui gratte
     q = montrer('interro', h == 'reflechit')
     if q and h == 'reflechit':
@@ -287,7 +307,7 @@ def placer_accessoires(x, e, c):
     # carnet ouvert devant lui, le stylo écrit trois lignes l'une après l'autre
     n = montrer('carnet', h == 'note'); st = montrer('stylo', h == 'note')
     if n and h == 'note':
-        s = apparition(e); n.location = V(0.42, 0.42, 1.65); n.rotation_euler = (0.75, 0, -0.12); n.scale = (s, s, s)
+        s = apparition(e); n.location = V(0.3, 0.4, 1.68); n.rotation_euler = carnet_vers_lui(0.5, 0.1); n.scale = (s, s, s)
         M = matrice(n); ecrit = []
         for j in range(3):
             a0 = 0.05 + j*0.28; ecrit.append(min(1, max(0, (x - a0)/0.2)))
@@ -305,7 +325,7 @@ def placer_accessoires(x, e, c):
             v = min(1, (x - a0 - 0.2)/0.08); suivant = sur_page(min(2, j + 1), 0, 0) if j < 2 else sur_page(2, 1, 0.25)
             W = sur_page(j, 1, 0).lerp(suivant, lisse(0, 1, v)) + Vector((0, 0, 0.14*math.sin(math.pi*v)))
         if e < 1: W = W + Vector((0, 0, 0.25*(1 - e)))
-        a = Vector((0.35, 0.85, -0.3)); a.rotate(Matrix.Rotation(0.06*math.sin(6*w), 3, 'Z')); a.normalize()
+        a = Vector((0.3, 0.8, -0.5)); a.rotate(Matrix.Rotation(0.06*math.sin(6*w), 3, 'Z')); a.normalize()
         ab = V(*a); ss = 0.85*s
         st.scale = (ss, ss, ss); st.rotation_euler = ab.to_track_quat('Z', 'Y').to_euler()
         st.location = W + ab*0.43*s

@@ -149,10 +149,28 @@ def pouf(e, centre, taille):
         n.location = (math.cos(a) * R, -0.08 * (j % 2) - 0.1, math.sin(a) * R * 0.85)
         z = 2.3 * taille * gonfle * (1.0 + 0.3 * ((j * 7) % 3) / 2) * (1 - 0.15 * (j % 2)); n.scale = (z, z, z)
 
+def ondes(x):
+    # comme Tako : l'arc le plus loin d'abord, puis les suivants, et ils se rétractent ensemble
+    p = (2 * x) % 1
+    for j in range(3):
+        n = bpy.data.objects.get(f'onde{j}')
+        if not n: continue
+        k = 2 - j; v = min(1.0, ressort((p - 0.08 * k) / 0.3)) * (1 - lisse(0.72, 0.9, p))
+        n.hide_render = n.hide_viewport = v <= 0.02; n.scale = (max(v, 0.01),) * 3
+
+def carnet_vers_lui(pente, lacet):
+    # couché devant lui et tourné vers lui (dressé face à nous, il écrivait « derrière »)
+    return (Matrix.Rotation(pente, 3, 'X') @ Matrix.Rotation(math.pi + lacet, 3, 'Z')).to_euler()
+
 def accessoires(x, e, A):
     # A : réglages du perso (places et échelle des accessoires, en coordonnées du monde)
     h = ETAT['h']; w = 2 * math.pi * x; CIBLES.clear(); g = A['echelle']
     montrer('pouf', False)
+    o = montrer('ondes', h == 'ecoute')
+    if o and h == 'ecoute':
+        s = apparition(e) * g; o.location = A['ondes']; o.rotation_euler = (0, 0, 0); o.scale = (-s, s, s)
+        ondes(x)
+        pouf(e, A['ondes'] + B((-0.1 * g, -0.1, 0)), 0.45 * g)
     q = montrer('interro', h == 'reflechit')
     if q and h == 'reflechit':
         s = apparition(e) * 0.85 * g; q.location = A['interro'] + B((0, 0, 0.05 * math.sin(w)))
@@ -170,7 +188,7 @@ def accessoires(x, e, A):
         pouf(e, A['clavier'] + B((0, -0.1, 0.08)), 0.6 * g)
     n = montrer('carnet', h == 'note'); st = montrer('stylo', h == 'note')
     if n and h == 'note':
-        s = apparition(e) * g; n.location = A['carnet']; n.rotation_euler = (0.75, 0, -0.12); n.scale = (s, s, s)
+        s = apparition(e) * g; n.location = A['carnet']; n.rotation_euler = carnet_vers_lui(0.5, 0.1); n.scale = (s, s, s)
         M = matrice(n)
         # les lignes s'écrivent une à une, puis s'effacent en glissant à la fin de la boucle
         # (chez Tako elles disparaissaient d'un coup au retour de boucle)
@@ -192,7 +210,7 @@ def accessoires(x, e, A):
             W = sur_page(j, 1, 0).lerp(suivant, lisse(0, 1, v)) + B((0, 0, 0.14 * g * math.sin(math.pi * v)))
         if e < 1: W = W + B((0, 0, 0.25 * g * (1 - e)))
         # même axe de stylo que Tako, passé dans le repère du monde (pose → Blender : x, -z, y)
-        a = B((0.35, 0.85, -0.3)); a.rotate(Matrix.Rotation(0.06 * math.sin(6 * w), 3, 'Z')); a.normalize()
+        a = B((0.3, 0.8, -0.5)); a.rotate(Matrix.Rotation(0.06 * math.sin(6 * w), 3, 'Z')); a.normalize()
         ab = B((a.x, -a.z, a.y)); ss = 0.85 * s
         st.scale = (ss, ss, ss); st.rotation_euler = ab.to_track_quat('Z', 'Y').to_euler()
         st.location = W + ab * 0.43 * s
@@ -248,7 +266,7 @@ class Momo:
                 cote = -1 if o.name.startswith('encoche_main-1') else 1
                 self.encoches.append((o, cote, o.matrix_basis.copy()))
         # accessoires : mêmes objets que Tako, à 0,85 (Momo est plus étroit que Tako)
-        self.A = dict(echelle=0.85, interro=P(232, 30, -0.3), clavier=B((0, -1.0, 1.08)), carnet=B((0.3, -1.02, 1.1)))
+        self.A = dict(echelle=0.85, interro=P(232, 30, -0.3), ondes=P(790, 330, -0.8), clavier=B((0, -1.0, 1.08)), carnet=B((0.3, -1.02, 1.1)))
         self.zc = -0.24 + CHAMP / 2
     def axe_repos(self, cote):
         m = lambda x: 2 * self.cx - x if cote == 1 else x
@@ -262,7 +280,7 @@ class Momo:
         if h == 'ecoute' and cote == 1:
             # main en cornet contre les branchies, du côté où il penche la tête
             r = 4 * math.sin(w)
-            return pts([(318, 440, 0, 0), (250, 468, -0.24, 0), (176, 438, -0.32, 1), (150, 372 + r, -0.32, 1), (166, 332 + r, -0.27, 1)])
+            return pts([(318, 440, 0, 0), (240, 470, -0.24, 0), (150, 420, -0.32, 1), (128, 330 + r, -0.32, 1), (156, 262 + r, -0.3, 1), (206, 240 + r, -0.27, 1)])
         if h == 'reflechit' and cote == 1:
             # bras trop courts pour le crâne : la main au menton, qui tapote par salves (même rythme que Tako)
             g = math.sin(2 * math.pi * x * 9) * lisse(0.05, 0.15, x) * (1 - lisse(0.55, 0.65, x))
@@ -371,7 +389,7 @@ class Nori:
                              bpy.data.materials['bouche_Nori_fidele'], self.cx, self.sol, self.cloche)
         self.fil = [bpy.data.objects[f'filament{i}'] for i in range(len(TRACES))]
         for o in self.fil: accrocher(o, self.racine)
-        self.A = dict(echelle=0.8, interro=P(100, 80, -0.3), clavier=B((0.0, -1.05, 1.3)), carnet=B((0.3, -1.05, 1.3)))
+        self.A = dict(echelle=0.8, interro=P(100, 80, -0.3), ondes=P(805, 380, -0.3), clavier=B((0.0, -1.05, 1.3)), carnet=B((0.3, -1.05, 1.3)))
         self.zc = (self.sol + 100) * K - CHAMP / 2 + 0.08   # le saut (réduit de moitié : elle flotte) reste dans le cadre
     def chemin(self, i, x, Cl):
         h = ETAT['h']; w = 2 * math.pi * x; P = self.P
@@ -379,8 +397,8 @@ class Nori:
         def pts(L): return [Cl @ P(a, b, c) if t else P(a, b, c) for a, b, c, t in L]
         if h == 'ecoute' and i == 5:
             r = 4 * math.sin(w)
-            return pts([(496, 385, prof, 1), (500, 452, -0.2, 1), (566, 510, -0.26, 0), (668, 482, -0.3, 0), (716, 392 + r, -0.3, 1),
-                        (704, 318 + r, -0.28, 1), (672, 300 + r, -0.24, 1)])
+            return pts([(496, 385, prof, 1), (500, 452, -0.2, 1), (590, 500, -0.26, 0), (705, 450, -0.3, 0), (738, 400 + r, -0.3, 1),
+                        (722, 345 + r, -0.28, 1), (672, 325 + r, -0.24, 1)])
         if h == 'reflechit' and i == 5:
             # le bout gratte le haut de la cloche, par salves (comme Tako)
             g = math.sin(2 * math.pi * x * 9) * lisse(0.05, 0.15, x) * (1 - lisse(0.55, 0.65, x))

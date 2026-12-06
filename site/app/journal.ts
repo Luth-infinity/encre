@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.1',
+    date: '2026-12-06',
+    titre: 'Des gestes plus lisibles',
+    texte: 'Les gestes des compagnons ont été retouchés pour qu’on comprenne du premier coup ce que fait Claude, même dans la petite bulle.',
+    points: [
+      'Quand il t’écoute, ton compagnon tend l’oreille et on voit les ondes du son.',
+      'Le point d’interrogation est bien rond, le clavier est à l’endroit.',
+      'Pour prendre des notes, le carnet est posé devant lui, tourné vers lui.',
+      'La bulle recule un peu plus pendant qu’il tape : on voit le clavier en entier.'
+    ]
+  },
+  {
     version: '0.8.0',
     date: '2026-12-04',
     titre: 'Tako, Nori et Momo en argile',

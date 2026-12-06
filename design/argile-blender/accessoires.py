@@ -1,4 +1,5 @@
-# Accessoires en pâte des humeurs : « ? » (réfléchit), clavier (bosse), carnet et lignes d'encre (note).
+# Accessoires en pâte des humeurs : ondes (écoute), « ? » (réfléchit), clavier (bosse), carnet et lignes d'encre (note).
+# blender -b x.blend -P accessoires.py -- retoucher : refait « ? », touches et ondes sans toucher au reste.
 # Chacun pend à un vide (interro, clavier, carnet) que tako_pose place, fait apparaître et cache.
 # Relancer ce script refait tout (les anciens objets sont retirés).
 import bpy, bmesh, math
@@ -56,6 +57,68 @@ def boule(nom, c, parent, r, loc, mat):
     for p in me.polygons: p.use_smooth = True
     return o
 
+def tube_rond(nom, c, parent, pts, rayon, mat):
+    # bouts en demi-sphère (le bouchon plat de Blender coupait le trait net, « ça s'arrête d'un coup »)
+    pts = [Vector(p) for p in pts]; ray = [1.0]*len(pts)
+    for bout in (0, -1):
+        a, b = (pts[0], pts[1]) if bout == 0 else (pts[-1], pts[-2])
+        d = (a - b).normalized(); cap = [a + d*rayon*math.sin(k/7*math.pi/2) for k in range(1, 8)]
+        rc = [max(0.02, math.cos(k/7*math.pi/2)) for k in range(1, 8)]
+        if bout == 0: pts = cap[::-1] + pts; ray = rc[::-1] + ray
+        else: pts = pts + cap; ray = ray + rc
+    return tube(nom, c, parent, [tuple(p) for p in pts], rayon, mat, ray)
+
+def faire_interro(c, q, mat):
+    # « ? » : un crochet de pâte roulée, arc puis descente qui s'incurve doucement, bouts ronds, et un point
+    pts = []
+    for k in range(40):
+        a = math.pi*1.05 - k/39*math.pi*1.45
+        pts.append(Vector((0.2*math.cos(a), 0, 0.2 + 0.2*math.sin(a))))
+    t = (pts[-1] - pts[-2]).normalized(); Q = pts[-1].copy()
+    for k in range(1, 10):   # la tangente tourne peu à peu vers le bas : pas de cassure
+        u = k/9; d = t.lerp(Vector((0, 0, -1)), min(1, u*1.4)).normalized(); Q = Q + d*0.026; pts.append(Q.copy())
+    tube_rond('interro_crochet', c, q, [tuple(p) for p in pts], 0.062, mat)
+    boule('interro_point', c, q, 0.075, (pts[-1].x, 0, -0.38), mat)
+
+def faire_touches(c, k, mat):
+    # rangées vues du perso : barre d'espace de son côté (+y, loin de la caméra), comme un vrai clavier posé
+    # devant lui (avant, elle était de notre côté : « le clavier est à l'envers »)
+    me = bpy.data.meshes.new('clavier_touches'); bm = bmesh.new()
+    for r, (n, dx) in enumerate(((9, 0), (8, 0.06), (6, 0.0))):
+        for j in range(n):
+            larg = 0.13
+            x = (j - (n - 1)/2)*0.17 + dx
+            if r == 2: x = [-0.62, -0.45, -0.05, 0.37, 0.55, 0.0][j]; larg = 0.13 if j != 2 else 0.48
+            if r == 2 and j == 5: continue
+            g = bmesh.ops.create_cube(bm, size=1)['verts']
+            for v in g: v.co = Vector((-(v.co.x*larg + x), v.co.y*0.13 - 0.17*(1 - r), v.co.z*0.07 + 0.07))
+    bm.to_mesh(me); bm.free()
+    t = bpy.data.objects.new('clavier_touches', me); c.objects.link(t); t.parent = k; me.materials.append(mat)
+    b = t.modifiers.new('arrondi', 'BEVEL'); b.width = 0.025; b.segments = 3
+    for p in me.polygons: p.use_smooth = True
+
+def faire_ondes(c, mat):
+    # écoute : trois arcs « ))) » centrés sur l'oreille ; tako_pose / anime les font arriver un à un
+    o = vide('ondes', c)
+    for j, r in enumerate((0.26, 0.42, 0.58)):
+        ouv = 0.7 - 0.08*j
+        pts = [(r*math.cos(a), 0, r*math.sin(a)) for a in (ouv*(2*m/23 - 1) for m in range(24))]
+        tube_rond(f'onde{j}', c, o, pts, 0.045, mat)
+    return o
+
+def retoucher():
+    # refait seulement le « ? », les touches et les ondes dans un .blend existant (le reste ne bouge pas)
+    c = bpy.data.collections[COL]
+    for nom in ('interro_crochet', 'interro_point', 'clavier_touches', 'ondes', 'onde0', 'onde1', 'onde2'):
+        o = bpy.data.objects.get(nom)
+        if o: bpy.data.objects.remove(o, do_unlink=True)
+    rose = bpy.data.materials['pate_rose']; creme = bpy.data.materials['pate_creme']
+    faire_interro(c, bpy.data.objects['interro'], rose)
+    faire_touches(c, bpy.data.objects['clavier'], creme)
+    o = faire_ondes(c, pate('pate_bleu', (0.45, 0.66, 0.96)))
+    for x in [o] + list(o.children): x.hide_render = x.hide_viewport = True
+    bpy.ops.wm.save_mainfile()
+
 def construire():
     c = collection()
     rose = pate('pate_rose', (0.95, 0.42, 0.62))
@@ -64,32 +127,12 @@ def construire():
     corail = pate('pate_corail', (0.96, 0.55, 0.50))
     encre = pate('pate_encre', (0.16, 0.12, 0.32), 0.7)
 
-    # « ? » : un tube rond en crochet et un point, comme une pâte roulée à la main
-    q = vide('interro', c)
-    pts = []
-    for k in range(40):
-        a = math.pi*1.05 - k/39*math.pi*1.45   # arc du haut, de gauche à droite puis vers le bas
-        pts.append((0.2*math.cos(a), 0, 0.2 + 0.2*math.sin(a)))
-    fin = Vector(pts[-1]); pts += [tuple(fin + Vector((-0.06*k/6, 0, -0.035*k))) for k in range(1, 7)]
-    tube('interro_crochet', c, q, pts, 0.062, rose, [1]*len(pts))
-    boule('interro_point', c, q, 0.075, (-0.06, 0, -0.38), rose)
+    q = vide('interro', c); faire_interro(c, q, rose)
 
     # clavier : socle menthe aux coins ronds, touches crème en trois rangées
     k = vide('clavier', c)
     boite('clavier_socle', c, k, (1.7, 0.62, 0.12), (0, 0, 0), menthe, 0.05)
-    me = bpy.data.meshes.new('clavier_touches'); bm = bmesh.new()
-    for r, (n, dx) in enumerate(((9, 0), (8, 0.06), (6, 0.0))):
-        for j in range(n):
-            larg = 0.13 if not (r == 2 and j == 2) else 0.5
-            x = (j - (n - 1)/2)*0.17 + dx
-            if r == 2: x = [-0.62, -0.45, -0.05, 0.37, 0.55, 0.0][j]; larg = 0.13 if j != 2 else 0.48
-            if r == 2 and j == 5: continue
-            g = bmesh.ops.create_cube(bm, size=1)['verts']
-            for v in g: v.co = Vector((v.co.x*larg + x, v.co.y*0.13 + 0.17*(1 - r), v.co.z*0.07 + 0.07))
-    bm.to_mesh(me); bm.free()
-    t = bpy.data.objects.new('clavier_touches', me); c.objects.link(t); t.parent = k; me.materials.append(creme)
-    b = t.modifiers.new('arrondi', 'BEVEL'); b.width = 0.025; b.segments = 3
-    for p in me.polygons: p.use_smooth = True
+    faire_touches(c, k, creme)
 
     # carnet ouvert : couverture corail, deux pages crème un peu relevées au milieu
     n = vide('carnet', c)
@@ -111,8 +154,10 @@ def construire():
     for j in range(11):
         a = j/11*2*math.pi; r = 0.16 + 0.05*(j % 3)
         boule(f'nuage{j}', c, f, r, (math.cos(a), 0, math.sin(a)), blanc)
+    faire_ondes(c, pate('pate_bleu', (0.45, 0.66, 0.96)))
     for o in c.objects: o.hide_render = o.hide_viewport = False
     return c
 
 if __name__ == '__main__':
-    construire()
+    import sys
+    retoucher() if 'retoucher' in sys.argv else construire()
