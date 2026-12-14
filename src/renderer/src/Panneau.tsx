@@ -6,7 +6,6 @@ import { Agrandir, Chevron, Micro, Prise, Reduire, Roue } from './icones'
 import type { Veille } from './lib/veille'
 import { useParole } from './lib/parole'
 import { Markdown } from './markdown'
-import OutilsProjet from './OutilsProjet'
 import { COULEURS } from './poulpe'
 import { portrait } from './poulpe2d'
 import Reglages from './Reglages'
@@ -753,8 +752,11 @@ export default function Panneau(): JSX.Element {
         <code>npm install -g @anthropic-ai/claude-code</code>
       </div>
     )
-  } else if (vue === 'reglages') corps = <Reglages etat={etat} />
-  else if (!projet) {
+  } else if (vue === 'reglages' || vue === 'outils') {
+    // Les outils du projet sont un onglet des Réglages : le menu y mène directement.
+    const racine = projet ? etat?.projets.find((p) => p.id === projet.parent) ?? projet : null
+    corps = <Reglages key={vue} etat={etat} projet={projet} racine={racine} depart={vue === 'outils' ? 'outils' : 'general'} />
+  } else if (!projet) {
     corps = (
       <div className="vide">
         <h3>Choisis un projet</h3>
@@ -762,8 +764,7 @@ export default function Panneau(): JSX.Element {
         <button type="button" className="btn pri" onClick={() => window.api.ajouterProjet()}>Ajouter un projet</button>
       </div>
     )
-  } else if (vue === 'outils') corps = <OutilsProjet projet={projet} racine={etat?.projets.find((p) => p.id === projet.parent) ?? projet} />
-  else {
+  } else {
     corps = (
       <div className="fil" onMouseUp={() => setTimeout(regarderSelection, 0)} onScroll={() => selection && setSelection(null)}>
         {fil.length === 0 && <Accueil />}
@@ -818,8 +819,8 @@ export default function Panneau(): JSX.Element {
   }
 
   const titres: Partial<Record<Vue, [string, string]>> = {
-    reglages: ['Réglages', 'Général, voix, comptes'],
-    outils: ['Outils', projet?.nom ?? '']
+    reglages: ['Réglages', 'Général, outils, voix, comptes'],
+    outils: ['Réglages', 'Général, outils, voix, comptes']
   }
   const titre = titres[vue]
   /** Le fil vide : la question au centre, le champ dessous, le poulpe dans le coin. */

@@ -90,6 +90,8 @@ const api = {
   catalogueOutils: (): Promise<OutilConnu[]> => ipcRenderer.invoke('catalogue-outils'),
   /** Ouvre une console qui ajoute l'outil si besoin puis lance sa connexion dans le navigateur. */
   connecterOutil: (id: string, nom: string, url?: string): Promise<string | null> => ipcRenderer.invoke('connecter-outil', id, nom, url),
+  /** Retire un outil de Claude Code ; rend une erreur lisible ou null. */
+  retirerOutil: (id: string, nom: string): Promise<string | null> => ipcRenderer.invoke('retirer-outil', id, nom),
   /** Comptes Claude : choisir, en ajouter un (une console s'ouvre pour s'y connecter), reconnecter, retirer. */
   choisirCompte: (id: string) => ipcRenderer.send('compte-choisir', id),
   /** Installer la mise à jour prête : Encre se ferme et se rouvre dans la nouvelle version. */

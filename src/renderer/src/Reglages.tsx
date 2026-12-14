@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sortieDouce } from './lib/adoucir'
-import { avatarDe, AVATARS, DESCRIPTION_TAKO, VOIX, type ChoixModele, type Police, VOIX_GEMINI, type Compte, type Etat, type Reglages as R, type VoixEleven, type VoixPerso } from '@shared/types'
+import { avatarDe, AVATARS, DESCRIPTION_TAKO, VOIX, type ChoixModele, type Police, VOIX_GEMINI, type Compte, type Etat, type Projet, type Reglages as R, type VoixEleven, type VoixPerso } from '@shared/types'
 import { portrait } from './poulpe2d'
 import { Confirmer } from './Confirmer'
+import { Chevron, Coche, Crayon, Croix, Plus, Prise } from './icones'
+import OutilsProjet from './OutilsProjet'
 
 /** Le système de la machine, pour parler juste (« Lancer Encre avec Mac » et non Windows). */
 const OS = navigator.userAgent.includes('Mac') ? 'macOS' : 'Windows'
@@ -20,43 +22,69 @@ function Bascule({ on, changer, titre, aide }: { on: boolean; changer: (v: boole
   )
 }
 
-/** Une clé d'API : saisie masquée, puis seulement « enregistrée » (elle ne revient jamais au panneau). */
-function Cle({ nom, presente, prefixe, aide, perte, enregistrer }: { nom: string; presente: boolean; prefixe?: string; aide: string; perte: string; enregistrer: (v: string | null) => Promise<string | null> }): JSX.Element {
+/** Ferme un menu au clic dehors ou sur Échap. */
+export function useFermer(ouvert: boolean, fermer: () => void): React.RefObject<HTMLDivElement> {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!ouvert) return
+    const clic = (e: MouseEvent): void => { if (!ref.current?.contains(e.target as Node)) fermer() }
+    const touche = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); fermer() } }
+    document.addEventListener('mousedown', clic)
+    document.addEventListener('keydown', touche, true)
+    return () => { document.removeEventListener('mousedown', clic); document.removeEventListener('keydown', touche, true) }
+  }, [ouvert, fermer])
+  return ref
+}
+
+/**
+ * Une clé d'API, en ligne comme les outils : son rôle, ＋ pour l'ajouter,
+ * crayon et croix (au survol) une fois là. Saisie masquée, et la clé ne
+ * revient jamais au panneau.
+ */
+function Cle({ nom, role, presente, prefixe, aide, perte, enregistrer }: { nom: string; role: string; presente: boolean; prefixe?: string; aide: string; perte: string; enregistrer: (v: string | null) => Promise<string | null> }): JSX.Element {
   const [cle, setCle] = useState('')
   const [retrait, setRetrait] = useState(false)
-  const [remplacer, setRemplacer] = useState(false)
+  const [saisie, setSaisie] = useState(false)
   const [souci, setSouci] = useState<string | null>(null)
   const envoyer = async (valeur: string | null): Promise<void> => {
     if (valeur !== null && prefixe && !valeur.trim().startsWith(prefixe)) return setSouci(`Une clé ${nom} commence par « ${prefixe} ».`)
     setSouci(null)
     const e = await enregistrer(valeur === null ? null : valeur.trim())
     setSouci(e)
-    if (!e) { setCle(''); setRemplacer(false) }
+    if (!e) { setCle(''); setSaisie(false) }
   }
   return (
-    <>
-      {presente && !remplacer
-        ? (
-          <div className="ligne">
-            <span className="statut ok">Clé {nom} enregistrée</span>
-            <button type="button" className="lien" onClick={() => setRemplacer(true)}>Remplacer</button>
-            <button type="button" className="lien" onClick={() => setRetrait(true)}>Retirer</button>
-          </div>
-        )
-        : (
-          <form className="ligne" onSubmit={(e) => { e.preventDefault(); void envoyer(cle) }}>
-            <input type="password" placeholder={prefixe ? `Clé ${nom} (${prefixe}…)` : `Clé ${nom}`} value={cle} onChange={(e) => setCle(e.target.value)} autoComplete="off" spellCheck={false} />
-            <button type="submit" className="btn pri" disabled={!cle.trim()}>Enregistrer</button>
-          </form>
-        )}
-      {!presente && <p className="aide">{aide}</p>}
+    <div className="bloc-ligne">
+      <div className="ligne-carte">
+        <i className={`point ${presente ? 'connected' : ''}`} />
+        <span className="titre"><strong>Clé {nom}</strong><small>{role}</small></span>
+        {presente
+          ? (
+            <span className="gestes survol">
+              <button type="button" className="icone-carre" aria-label={`Remplacer la clé ${nom}`} title="Remplacer" onClick={() => setSaisie((v) => !v)}><Crayon /></button>
+              <button type="button" className="icone-carre" aria-label={`Retirer la clé ${nom}`} title="Retirer" onClick={() => setRetrait(true)}><Croix /></button>
+            </span>
+          )
+          : (
+            <span className="gestes">
+              <button type="button" className={`icone-carre pri ${saisie ? 'on' : ''}`} aria-label={`Ajouter la clé ${nom}`} title="Ajouter" aria-expanded={saisie} onClick={() => setSaisie((v) => !v)}><Plus /></button>
+            </span>
+          )}
+      </div>
+      {saisie && (
+        <form className="ligne" onSubmit={(e) => { e.preventDefault(); void envoyer(cle) }}>
+          <input autoFocus type="password" placeholder={prefixe ? `Clé ${nom} (${prefixe}…)` : `Clé ${nom}`} value={cle} onChange={(e) => setCle(e.target.value)} autoComplete="off" spellCheck={false} />
+          <button type="submit" className="btn pri" disabled={!cle.trim()}>Enregistrer</button>
+        </form>
+      )}
+      {saisie && <p className="aide">{aide}</p>}
       {souci && <p className="erreur">{souci}</p>}
       {retrait && (
         <Confirmer titre={`Retirer la clé ${nom} ?`} verbe="Retirer" non={() => setRetrait(false)} oui={() => { setRetrait(false); void envoyer(null) }}>
           {perte} Elle est effacée de cette machine : tu pourras la remettre quand tu veux.
         </Confirmer>
       )}
-    </>
+    </div>
   )
 }
 
@@ -124,14 +152,86 @@ const POLICES: [Police, string, string][] = [
   ['inter', 'Inter Tight', '"Inter Tight"']
 ]
 
+/** Le sous-titre de chaque carte de modèle : une ligne, on choisit d'un coup d'œil. */
+const COURTS: Record<ChoixModele, string> = { auto: 'Choisit pour toi', sonnet: 'Rapide, au quotidien', opus: 'Pour réfléchir longtemps' }
+
 export const MODELES: [ChoixModele, string, string][] = [
   ['auto', 'Auto', 'Sonnet pour le simple, Opus pour ce qui demande de réfléchir (trié par Haiku). Dans une longue conversation, Tako garde le même modèle : en changer ferait tout relire et vider tes limites plus vite.'],
   ['sonnet', 'Sonnet', 'Toujours Sonnet : rapide, et plus léger pour tes limites.'],
   ['opus', 'Opus', 'Toujours Opus : le plus fort, et le plus gourmand.']
 ]
 
-type Onglet = 'general' | 'voix' | 'comptes'
-const ONGLETS: [Onglet, string][] = [['general', 'Général'], ['voix', 'Voix'], ['comptes', 'Comptes']]
+export type Onglet = 'general' | 'outils' | 'voix' | 'comptes'
+const ONGLETS: [Onglet, string][] = [['general', 'Général'], ['outils', 'Outils'], ['voix', 'Voix'], ['comptes', 'Comptes']]
+
+/** Des cartes à cocher (le modèle) : un rond, un titre, une ligne d'aide. */
+function Cartes<T extends string>({ options, actuel, choisir }: { options: [T, string, string][]; actuel: T; choisir: (id: T) => void }): JSX.Element {
+  return (
+    <div className="cartes" role="radiogroup">
+      {options.map(([id, nom, aide]) => (
+        <button key={id} type="button" role="radio" aria-checked={actuel === id} className={`carte-choix ${actuel === id ? 'on' : ''}`} onClick={() => choisir(id)}>
+          <i />
+          <span><strong>{nom}</strong><small>{aide}</small></span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * La police : une liste déroulante, chaque nom écrit dans sa police avec une
+ * phrase d'exemple. Trois segments serrés ne montraient pas le rendu.
+ */
+function ChoixPolice({ actuelle, choisir, phrase }: { actuelle: Police; choisir: (p: Police) => void; phrase: string }): JSX.Element {
+  const [ouvert, setOuvert] = useState(false)
+  const ref = useFermer(ouvert, () => setOuvert(false))
+  const [, nom, famille] = POLICES.find(([id]) => id === actuelle) ?? POLICES[0]
+  return (
+    <div ref={ref} className={`deroulant ${ouvert ? 'ouvert' : ''}`}>
+      <button type="button" className="deroulant-tete" aria-haspopup="listbox" aria-expanded={ouvert} onClick={() => setOuvert((v) => !v)}>
+        <span style={{ fontFamily: famille }}><strong>{nom}</strong><small>{phrase}</small></span>
+        <i className="icone-carre"><Chevron haut={ouvert} /></i>
+      </button>
+      {ouvert && (
+        <div className="deroulant-liste" role="listbox" aria-label="Police">
+          {POLICES.map(([id, n, f]) => (
+            <button key={id} type="button" role="option" aria-selected={id === actuelle} className={id === actuelle ? 'on' : ''} onClick={() => { choisir(id); setOuvert(false) }}>
+              <span style={{ fontFamily: f }}><strong>{n}</strong><small>{phrase}</small></span>
+              {id === actuelle && <Coche />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** L'avatar d'un compte : son visage, et les autres dans un petit menu. */
+function ChoixAvatar({ compte }: { compte: Compte }): JSX.Element {
+  const [ouvert, setOuvert] = useState(false)
+  const ref = useFermer(ouvert, () => setOuvert(false))
+  const a = avatarDe(compte.avatar)
+  return (
+    <div ref={ref} className="choix-avatar">
+      <button type="button" className="avatar-tete" aria-haspopup="listbox" aria-expanded={ouvert} title={`Avatar : ${a.nom}`} onClick={() => setOuvert((v) => !v)}>
+        <img src={portrait(a.espece)} alt={a.nom} />
+        <Chevron haut={ouvert} />
+      </button>
+      {ouvert && (
+        <div className="deroulant-liste avatars" role="listbox" aria-label={`Avatar du compte ${compte.nom}`}>
+          {AVATARS.map((x) => (
+            <button key={x.id} type="button" role="option" aria-selected={x.id === a.id} className={x.id === a.id ? 'on' : ''}
+              onClick={() => { if (x.id !== a.id) window.api.choisirAvatar(compte.id, x.id); setOuvert(false) }}>
+              <img src={portrait(x.espece)} alt="" />
+              <strong>{x.nom}</strong>
+              {x.id === a.id && <Coche />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 /**
  * Les comptes Claude : on passe de l'un à l'autre d'un clic (le perso, celui
@@ -168,18 +268,15 @@ function Comptes({ comptes }: { comptes: Compte[] }): JSX.Element {
               <small>{enCours === c.id ? 'Connexion dans la fenêtre ouverte…' : c.email ?? 'Pas encore connecté'}{c.offre && c.email && enCours !== c.id ? ` · ${c.offre}` : ''}</small>
             </span>
           </button>
-          {/* Les visages plutôt qu'une liste de noms : on choisit qui on veut voir, pas un mot. */}
-          <div className="avatars" role="radiogroup" aria-label={`Avatar du compte ${c.nom}`}>
-            {AVATARS.map((a) => (
-              <button key={a.id} type="button" role="radio" aria-checked={c.avatar === a.id} className={c.avatar === a.id ? 'on' : ''}
-                onClick={() => c.avatar !== a.id && window.api.choisirAvatar(c.id, a.id)} title={a.nom}>
-                <img src={portrait(a.espece)} alt={a.nom} />
-              </button>
-            ))}
-          </div>
+          {/* Le visage plutôt qu'un nom : on choisit qui on veut voir. */}
+          <ChoixAvatar compte={c} />
           {enCours !== c.id && !c.connecte && <button type="button" className="btn pri" disabled={!!enCours} onClick={() => void connecter(c.id)}>Se connecter</button>}
-          {enCours !== c.id && c.connecte && <button type="button" className="lien-discret" disabled={!!enCours} onClick={() => void connecter(c.id)} title="Rouvrir la connexion (expirée, ou autre adresse)">Reconnecter</button>}
-          {!c.principal && enCours !== c.id && <button type="button" className="lien-discret" onClick={() => setARetirer(c)} title="Retirer d’Encre (le compte Claude, lui, ne bouge pas)">Retirer</button>}
+          {enCours !== c.id && c.connecte && <button type="button" className="btn contour" disabled={!!enCours} onClick={() => void connecter(c.id)} title="Rouvrir la connexion (expirée, ou autre adresse)"><Prise />Reconnecter</button>}
+          {!c.principal && enCours !== c.id && (
+            <span className="gestes survol">
+              <button type="button" className="icone-carre" aria-label={`Retirer le compte ${c.nom}`} title="Retirer d’Encre (le compte Claude, lui, ne bouge pas)" onClick={() => setARetirer(c)}><Croix /></button>
+            </span>
+          )}
         </div>
       ))}
       {souci && <p className="erreur-voix">{souci}</p>}
@@ -190,7 +287,7 @@ function Comptes({ comptes }: { comptes: Compte[] }): JSX.Element {
           <button type="submit" className="btn pri" disabled={!nom.trim()}>Ajouter</button>
         </form>
       ) : (
-        <button type="button" className="btn pri ajouter-compte" disabled={!!enCours} onClick={() => setAjout(true)}>＋ Ajouter un compte</button>
+        <button type="button" className="btn pri ajouter-compte" disabled={!!enCours} onClick={() => setAjout(true)}><Plus />Ajouter un compte</button>
       )}
       <p className="aide">Une fenêtre de connexion vierge s’ouvre : connecte-toi avec le compte voulu, même si ton navigateur est sur un autre. Les conversations, skills et réglages restent les mêmes ; les outils reliés (Figma…) sont à relier à nouveau sur ce compte.</p>
       {aRetirer && (
@@ -236,6 +333,7 @@ function ChoixVoix({ actuelle, choisir, eleven, perso, gemini, tester, essai }: 
   const [genre, setGenre] = useState<'tous' | 'Femme' | 'Homme'>('tous')
   const [cherche, setCherche] = useState('')
   const [tout, setTout] = useState(false)
+  const [ouvert, setOuvert] = useState(false)
   // Les voix ElevenLabs arrivent après coup : la famille de la voix choisie s'ouvre alors.
   useEffect(() => {
     if (deLaVoix) setFamille(deLaVoix)
@@ -259,8 +357,10 @@ function ChoixVoix({ actuelle, choisir, eleven, perso, gemini, tester, essai }: 
           <strong>{choisie?.nom ?? 'Voix par défaut'}</strong>
           <small>{[nomFamille, choisie?.aide].filter(Boolean).join(' · ')}</small>
         </span>
-        <button type="button" className="btn essai" onClick={tester} disabled={!!essai}>{essai ?? '▶ Tester'}</button>
+        <button type="button" className="btn pri essai" onClick={tester} disabled={!!essai}>{essai ?? '▶ Tester'}</button>
+        <button type="button" className="icone-carre" aria-expanded={ouvert} aria-label={ouvert ? 'Replier les voix' : 'Changer de voix'} title={ouvert ? 'Replier' : 'Changer de voix'} onClick={() => setOuvert((v) => !v)}><Chevron haut={ouvert} /></button>
       </div>
+      {ouvert && <>
       {presentes.length > 1 && (
         <div className="segments" role="tablist">
           {presentes.map(([id, nom]) => (
@@ -289,11 +389,12 @@ function ChoixVoix({ actuelle, choisir, eleven, perso, gemini, tester, essai }: 
       {!tout && !q && filtrees.length > VISIBLES && (
         <button type="button" className="lien" onClick={() => setTout(true)}>Voir les {filtrees.length - VISIBLES} autres</button>
       )}
+      </>}
     </div>
   )
 }
 
-export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
+export default function Reglages({ etat, projet, racine, depart = 'general' }: { etat: Etat; projet: Projet | null; racine: Projet | null; depart?: Onglet }): JSX.Element {
   const r = etat.reglages
   // Chaque avatar a sa voix : on règle celle de l'avatar du compte actif.
   const qui = avatarDe(etat.comptes.find((c) => c.actif)?.avatar)
@@ -313,7 +414,7 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
     jouer(son, () => setEssai(false))
   }
 
-  const [onglet, setOnglet] = useState<Onglet>('general')
+  const [onglet, setOnglet] = useState<Onglet>(depart)
   // Les voix ElevenLabs du compte, relues en ouvrant l'onglet (une voix ajoutée sur le site apparaît).
   const [eleven, setEleven] = useState<VoixEleven[]>([])
   const [souciEleven, setSouciEleven] = useState<string | null>(null)
@@ -348,20 +449,12 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
           </section>
           <section>
             <h4>Modèle</h4>
-            <div className="segments" role="radiogroup">
-              {MODELES.map(([id, nom]) => (
-                <button key={id} type="button" role="radio" aria-checked={r.modele === id} className={r.modele === id ? 'on' : ''} onClick={() => poser({ modele: id })}>{nom}</button>
-              ))}
-            </div>
+            <Cartes options={MODELES.map(([id, nom]) => [id, nom, COURTS[id]])} actuel={r.modele} choisir={(id) => poser({ modele: id })} />
             <p className="aide">{MODELES.find(([id]) => id === r.modele)?.[2].replace('Tako', qui.nom)}</p>
           </section>
           <section>
             <h4>Police</h4>
-            <div className="segments" role="radiogroup">
-              {POLICES.map(([id, nom, famille]) => (
-                <button key={id} type="button" role="radio" aria-checked={r.police === id} className={r.police === id ? 'on' : ''} style={{ fontFamily: famille }} onClick={() => poser({ police: id })}>{nom}</button>
-              ))}
-            </div>
+            <ChoixPolice actuelle={r.police} choisir={(id) => poser({ police: id })} phrase={`${qui.nom} range tes idées en un clin d’œil.`} />
           </section>
           <section>
             <h4>Démarrage</h4>
@@ -376,6 +469,10 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
           <p className="version">Encre {etat.version}</p>
         </>
       )}
+
+      {onglet === 'outils' && (projet && racine
+        ? <OutilsProjet projet={projet} racine={racine} avatar={qui.nom} />
+        : <p className="aide">Ouvre un projet pour voir ses outils.</p>)}
 
       {onglet === 'voix' && (
         <>
@@ -422,8 +519,10 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
           </section>
           <section>
             <h4>Clés</h4>
+            <p className="aide">Pour dicter et changer de voix. Tes clés restent chiffrées sur cette machine.</p>
             <Cle
               nom="Groq"
+              role="Dictée vocale"
               presente={r.cleGroq}
               prefixe="gsk_"
               perte="La dictée à la voix ne marchera plus."
@@ -432,6 +531,7 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
             />
             <Cle
               nom="ElevenLabs"
+              role="Voix naturelles"
               presente={r.cleEleven}
               perte="Les voix ElevenLabs ne seront plus proposées."
               aide={`Pour les voix ElevenLabs : elevenlabs.io → profil → API Keys → Create (droits Text to Speech et Voices : Read). Chiffrée par ${OS}.`}
@@ -439,6 +539,7 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
             />
             <Cle
               nom="Gemini"
+              role="Voix expressives"
               presente={r.cleGemini}
               perte="Les voix Gemini ne seront plus proposées."
               aide={`Facultative, pour des voix plus naturelles (quota gratuit limité) : aistudio.google.com → Get API key. Chiffrée par ${OS}.`}

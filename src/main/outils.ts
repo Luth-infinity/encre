@@ -301,6 +301,31 @@ export function connecterOutil(nom: string, dossier: string, url?: string): stri
   return serveur
 }
 
+/**
+ * Retire un outil de Claude Code (`claude mcp remove`), sans console : rien à
+ * autoriser. Un outil du `.mcp.json` appartient au dépôt, on n'y touche pas.
+ * Rend une erreur lisible, ou null.
+ */
+export function retirerOutil(nom: string, dossier: string): string | null {
+  const claude = cheminClaude()
+  if (!claude) return 'Claude Code est introuvable sur cette machine.'
+  const cwd = existsSync(dossier) ? dossier : racine()
+  const o = outilsMachine(cwd).find((x) => x.nom === nom)
+  if (!o) return null
+  if (o.portee === 'projet') return `${nom} vient du .mcp.json du projet : retire-le de ce fichier.`
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_BASE_URL$)/.test(k)))
+  const compte = dossierActif()
+  if (compte) env.CLAUDE_CONFIG_DIR = compte
+  try {
+    execFileSync(claude, ['mcp', 'remove', nom, '--scope', o.portee === 'tous' ? 'user' : 'local'], { cwd, env, encoding: 'utf-8', timeout: 15000 })
+    journal(`outil retiré : ${nom}`)
+    return null
+  } catch (e) {
+    journal(`retrait de ${nom} en erreur : ${String(e)}`)
+    return `Impossible de retirer ${nom}.`
+  }
+}
+
 /** Les serveurs déclarés dans le `.mcp.json` du dossier, pour les montrer (Claude Code les charge seul). */
 export function serveursDuDossier(dossier: string): string[] {
   try {

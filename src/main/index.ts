@@ -652,6 +652,10 @@ function brancher(): void {
     return p ? outils.outilsMachine(projets.racineDe(p).dossier) : []
   })
   ipcMain.handle('catalogue-outils', () => outils.CATALOGUE)
+  ipcMain.handle('retirer-outil', (_e, id: string, nom: string) => {
+    const p = projets.trouver(id)
+    return outils.retirerOutil(nom, p ? projets.racineDe(p).dossier : projets.racine())
+  })
   ipcMain.handle('connecter-outil', (_e, id: string, nom: string, url?: string) => {
     const p = projets.trouver(id)
     return outils.connecterOutil(nom, p ? projets.racineDe(p).dossier : projets.racine(), url)
@@ -803,9 +807,19 @@ async function verifier(dossier: string): Promise<void> {
   const attendre = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
   const { writeFileSync } = await import('fs')
   const capturer = async (nom: string): Promise<void> => {
+    // Le panneau se cache quand il perd le focus (l'Encre où l'on travaille passe devant) : on le remontre sans le lui prendre.
+    if (lePanneau() && !lePanneau()!.isVisible()) {
+      lePanneau()!.showInactive()
+      await attendre(300)
+    }
     for (const [f, n] of [[laBulle(), 'bulle'], [lePanneau(), 'panneau']] as const) {
       // Une fenêtre cachée (la bulle, en plein écran) ne se capture pas : capturePage ne rendrait jamais la main.
-      if (f?.isVisible()) writeFileSync(join(sortie, `${nom}-${n}.png`), (await f.webContents.capturePage()).toPNG())
+      if (!f?.isVisible()) continue
+      // Masquée par une autre fenêtre, elle n'est plus peinte : la capture sortait blanche. On force le rendu le temps de la prise.
+      f.webContents.setBackgroundThrottling(false)
+      f.webContents.invalidate()
+      await attendre(250)
+      writeFileSync(join(sortie, `${nom}-${n}.png`), (await f.webContents.capturePage()).toPNG())
     }
   }
   const js = (code: string): Promise<unknown> | undefined => lePanneau()?.webContents.executeJavaScript(code)
@@ -1059,13 +1073,27 @@ async function verifier(dossier: string): Promise<void> {
     await js(`document.querySelector('${sel}')?.click()`)
     await attendre(1200)
     await capturer(nom)
+    // La liste des polices, ouverte.
+    if (nom === '4-reglages') {
+      await js(`document.querySelector('.deroulant-tete')?.click()`)
+      await attendre(500)
+      await capturer('4-reglages-police')
+      await js(`document.querySelector('.deroulant-tete')?.click()`)
+    }
+    // La confirmation avant de retirer un outil (Annuler ensuite : rien ne part).
+    if (nom === '5-outils' && (await js(`(() => { const b = document.querySelector('.grille-outils [aria-label^=Retirer]'); b?.click(); return !!b })()`))) {
+      await attendre(500)
+      await capturer('5-outils-confirmer')
+      await js(`document.querySelector('.confirmer .btn:not(.pri)')?.click()`)
+      await attendre(300)
+    }
     // Les onglets des réglages.
-    for (const n of nom === '4-reglages' ? [2, 3] : []) {
+    for (const n of nom === '4-reglages' ? [2, 3, 4] : []) {
       await js(`document.querySelector('.onglets button:nth-child(${n})')?.click()`)
       await attendre(700)
       await capturer(`${nom}-${n}`)
       // La confirmation avant de retirer un compte (il en faut un second dans comptes.json).
-      if (n === 3 && (await js(`(() => { const b = [...document.querySelectorAll('.compte .lien-discret')].find((x) => x.textContent === 'Retirer'); b?.click(); return !!b })()`))) {
+      if (n === 4 && (await js(`(() => { const b = document.querySelector('.compte [aria-label^="Retirer le compte"]'); b?.click(); return !!b })()`))) {
         await attendre(500)
         await capturer('4-reglages-confirmer')
         await js(`document.querySelector('.confirmer .btn:not(.pri)')?.click()`)
@@ -1089,6 +1117,16 @@ async function verifier(dossier: string): Promise<void> {
   await js(`document.querySelector('[data-action=plein]')?.click()`)
   await attendre(1500)
   await capturer('8-plein')
+  // Les réglages en plein écran, onglet par onglet.
+  await js(`document.querySelector('[data-vue=reglages]')?.click()`)
+  await attendre(1000)
+  for (const n of [1, 2, 3, 4]) {
+    await js(`document.querySelector('.onglets button:nth-child(${n})')?.click()`)
+    await attendre(700)
+    await capturer(`8-plein-reglages-${n}`)
+  }
+  await js(`document.querySelector('[data-vue=reglages]')?.click()`)
+  await attendre(500)
   await js(`document.querySelector('[data-action=parler]')?.click()`)
   await attendre(1800)
   await capturer('9-plein-appel')

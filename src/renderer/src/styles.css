@@ -861,3 +861,85 @@ header .actions { margin-left: auto; }
 .carte-fil { position: relative; }
 .puce-fil { flex: none; max-width: 190px; }
 .puces-fil.mesure { position: absolute; left: 48px; right: 10px; top: 0; margin: 0; padding: 0; height: 0; visibility: hidden; pointer-events: none; }
+
+/* ─── Réglages, reprise de la maquette (Figma « Reprise des réglages ») ─── */
+.onglets { border-radius: 14px; }
+.onglets button { border-radius: 11px; padding: 8px; font-size: 13px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.btn svg { width: 14px; height: 14px; flex: none; }
+.btn.contour { background: var(--card); box-shadow: inset 0 0 0 1px var(--line-fort); color: var(--ink); }
+.page .btn.pri.petit { padding: 4px 11px; font-size: 12px; }
+/* Bouton icône « Secondary » de la maquette : carré, filet, sur une carte. */
+.icone-carre { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 9px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line-fort); color: var(--soft); padding: 0; font: inherit; }
+.icone-carre svg { width: 15px; height: 15px; }
+button.icone-carre:hover { color: var(--ink); }
+.icone-carre.pri { background: var(--lav); box-shadow: none; color: #0B0C0E; }
+.icone-carre.pri.on { background: var(--lav-fort); color: var(--card); }
+
+/* Modèle : des cartes à cocher. 3 colonnes en plein écran, 2 en petit (la dernière prend la ligne). */
+.cartes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.cartes > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.panneau.plein .cartes { grid-template-columns: repeat(3, 1fr); }
+.panneau.plein .cartes > :last-child:nth-child(odd) { grid-column: auto; }
+.carte-choix { display: flex; align-items: center; gap: 11px; padding: 10px 13px; border: 0; border-radius: 12px; background: var(--canvas); color: var(--ink); font: inherit; text-align: left; box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .2s, background .2s; }
+.carte-choix:hover { box-shadow: inset 0 0 0 1.5px var(--line-fort); }
+.carte-choix.on { box-shadow: inset 0 0 0 1.5px var(--lav); color: var(--lav-fort); }
+.carte-choix i { width: 16px; height: 16px; flex: none; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--lav-fort); }
+.carte-choix.on i { box-shadow: inset 0 0 0 1.5px var(--lav-fort), inset 0 0 0 4px var(--card); background: var(--lav-fort); }
+.carte-choix span { display: flex; flex-direction: column; min-width: 0; }
+.carte-choix strong { font-size: 13.5px; font-weight: 600; }
+.carte-choix small { font-size: 12px; color: var(--soft); }
+.carte-choix.on small { color: inherit; }
+
+/* Police (et voix) : la valeur en carte, la liste sous un chevron. */
+.deroulant { position: relative; }
+.deroulant-tete, .voix-actuelle { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border: 0; border-radius: 14px; background: var(--canvas); box-shadow: inset 0 0 0 1.5px var(--line-fort); color: var(--ink); font: inherit; text-align: left; }
+.deroulant-tete span, .voix-actuelle span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.deroulant-tete strong, .voix-actuelle strong { font-size: 15px; font-weight: 600; color: var(--lav-fort); }
+.deroulant-tete small, .voix-actuelle small { font-size: 12.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deroulant.ouvert .deroulant-tete .icone-carre { background: var(--sel); }
+.deroulant-liste { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(11,12,14,.16); animation: monte .25s cubic-bezier(.25,1.3,.5,1) both; }
+.deroulant-liste button { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; }
+.deroulant-liste button:hover { background: var(--canvas); }
+.deroulant-liste button.on { background: var(--sel); }
+.deroulant-liste button span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.deroulant-liste strong { font-size: 13px; font-weight: 600; }
+.deroulant-liste small { font-size: 12px; color: var(--soft); }
+.deroulant-liste svg { width: 15px; height: 15px; color: var(--lav-fort); flex: none; }
+.voix-actuelle .btn.essai { align-self: center; background: var(--lav); }
+
+/* Outils, clés : une carte par ligne. Crayon et croix n'apparaissent qu'au survol, par-dessus la fin du nom. */
+.grille-outils { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.panneau.plein .grille-outils { grid-template-columns: 1fr; }
+.grille-outils:empty { display: none; }
+.bloc-ligne { display: flex; flex-direction: column; gap: 8px; }
+.ligne-carte { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px 8px 12px; border-radius: 12px; background: var(--card); }
+.ligne-carte .titre { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.ligne-carte strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ligne-carte small { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gestes { display: flex; gap: 6px; flex: none; }
+.gestes.survol { position: absolute; right: 8px; top: 50%; translate: 0 -50%; padding-left: 14px; background: linear-gradient(to right, transparent, var(--card) 12px); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.ligne-carte:hover .gestes.survol, .ligne-carte:focus-within .gestes.survol,
+.compte:hover .gestes.survol, .compte:focus-within .gestes.survol { opacity: 1; pointer-events: auto; }
+.compte .gestes.survol { position: static; translate: none; padding: 0; background: none; }
+
+.panneau.plein .catalogue { grid-template-columns: repeat(4, 1fr); }
+.outil-connu.autre { flex-direction: row; align-items: center; justify-content: center; gap: 6px; }
+.outil-connu.autre svg { width: 18px; height: 18px; }
+
+/* Comptes : l'avatar en menu (son visage et un chevron). */
+.choix-avatar { position: relative; flex: none; }
+.avatar-tete { display: flex; align-items: center; gap: 2px; border: 0; background: transparent; color: var(--soft); padding: 2px; border-radius: 999px; }
+.avatar-tete:hover { color: var(--ink); }
+.avatar-tete img { width: 28px; height: 28px; border-radius: 50%; display: block; }
+.avatar-tete svg { width: 14px; height: 14px; }
+.deroulant-liste.avatars { left: auto; right: 0; width: 160px; }
+.deroulant-liste.avatars img { width: 24px; height: 24px; border-radius: 50%; }
+.deroulant-liste.avatars strong { flex: 1; }
+.compte.on { background: var(--canvas); box-shadow: inset 0 0 0 1.5px var(--lav); }
+.compte.on strong { color: var(--lav-fort); }
+.compte .avatars { display: none; }
+/* Chaque section anime son entrée (un contexte d'empilement) : celle qui a un menu ouvert passe devant les suivantes. */
+.page section:has(.deroulant-liste) { position: relative; z-index: 3; }
+.ligne-carte .a-connecter { align-self: flex-start; border: 0; background: transparent; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--lav-fort); text-decoration: underline; text-underline-offset: 2px; }
+.ligne-carte .a-connecter:hover { color: var(--ink); }

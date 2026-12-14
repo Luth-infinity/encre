@@ -47,3 +47,18 @@ export const Chevron = ({ haut, droite }: { haut?: boolean; droite?: boolean }):
     <path d={droite ? 'm9 6 6 6-6 6' : haut ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
   </Svg>
 )
+export const Croix = (): JSX.Element => (
+  <Svg>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </Svg>
+)
+export const Plus = (): JSX.Element => (
+  <Svg>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+)
+export const Coche = (): JSX.Element => (
+  <Svg>
+    <path d="m5 12 5 5L20 7" />
+  </Svg>
+)

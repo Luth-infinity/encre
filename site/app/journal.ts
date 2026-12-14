@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.3',
+    date: '2026-12-14',
+    titre: 'Des réglages rangés',
+    texte: 'Les réglages tiennent maintenant en quatre onglets clairs, et les outils du projet y ont leur place.',
+    points: [
+      'Quatre onglets : Général, Outils, Voix et Comptes. « Outils du projet » ouvre directement le bon.',
+      'Le modèle se choisit sur des cartes, la police dans une liste où chaque nom s’écrit dans sa police.',
+      'La voix choisie s’affiche en carte, les autres se déplient sous la flèche. Les clés tiennent sur une ligne.',
+      'Un outil se reconnecte ou se retire au survol, et le retrait demande confirmation.'
+    ]
+  },
+  {
     version: '0.8.2',
     date: '2026-12-14',
     titre: 'Des réglages plus sûrs',
