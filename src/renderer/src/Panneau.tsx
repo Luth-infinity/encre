@@ -617,6 +617,9 @@ export default function Panneau(): JSX.Element {
   const police = etat?.reglages.police
   useEffect(() => { if (police) document.documentElement.dataset.police = police }, [police])
 
+  // On réveille l'avatar qu'on voit : changer de compte change le mot.
+  const idAvatar = avatarDe(etat?.comptes.find((c) => c.actif)?.avatar).id
+  const avatarVeille = useRef(idAvatar)
   const veilleActive = !!etat?.reglages.veille && !!etat?.reglages.cleGroq
   const veille = useRef<Veille | null>(null)
   useEffect(() => {
@@ -633,6 +636,7 @@ export default function Panneau(): JSX.Element {
         const { Veille } = await import('./lib/veille')
         const v = await Veille.partagee(octets, '', () => window.api.veilleMot())
         v.journal = (l) => window.api.noter(l)
+        v.avatar(avatarVeille.current)
         if (fini) v.arreter()
         else veille.current = v
       } catch (e) {
@@ -641,6 +645,10 @@ export default function Panneau(): JSX.Element {
     })()
     return () => { fini = true; veille.current?.arreter(); veille.current = null }
   }, [veilleActive])
+  useEffect(() => {
+    avatarVeille.current = idAvatar
+    veille.current?.avatar(idAvatar)
+  }, [idAvatar])
   useEffect(() => {
     if (parole.actif) veille.current?.suspendre()
     else veille.current?.reprendre()

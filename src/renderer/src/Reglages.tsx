@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { sortieDouce } from './lib/adoucir'
 import { avatarDe, AVATARS, DESCRIPTION_TAKO, VOIX, type ChoixModele, type Police, VOIX_GEMINI, type Compte, type Etat, type Reglages as R, type VoixEleven, type VoixPerso } from '@shared/types'
 import { portrait } from './poulpe2d'
+import { Confirmer } from './Confirmer'
 
 /** Le système de la machine, pour parler juste (« Lancer Encre avec Mac » et non Windows). */
 const OS = navigator.userAgent.includes('Mac') ? 'macOS' : 'Windows'
@@ -20,8 +21,9 @@ function Bascule({ on, changer, titre, aide }: { on: boolean; changer: (v: boole
 }
 
 /** Une clé d'API : saisie masquée, puis seulement « enregistrée » (elle ne revient jamais au panneau). */
-function Cle({ nom, presente, prefixe, aide, enregistrer }: { nom: string; presente: boolean; prefixe?: string; aide: string; enregistrer: (v: string | null) => Promise<string | null> }): JSX.Element {
+function Cle({ nom, presente, prefixe, aide, perte, enregistrer }: { nom: string; presente: boolean; prefixe?: string; aide: string; perte: string; enregistrer: (v: string | null) => Promise<string | null> }): JSX.Element {
   const [cle, setCle] = useState('')
+  const [retrait, setRetrait] = useState(false)
   const [remplacer, setRemplacer] = useState(false)
   const [souci, setSouci] = useState<string | null>(null)
   const envoyer = async (valeur: string | null): Promise<void> => {
@@ -38,7 +40,7 @@ function Cle({ nom, presente, prefixe, aide, enregistrer }: { nom: string; prese
           <div className="ligne">
             <span className="statut ok">Clé {nom} enregistrée</span>
             <button type="button" className="lien" onClick={() => setRemplacer(true)}>Remplacer</button>
-            <button type="button" className="lien" onClick={() => void envoyer(null)}>Retirer</button>
+            <button type="button" className="lien" onClick={() => setRetrait(true)}>Retirer</button>
           </div>
         )
         : (
@@ -49,6 +51,11 @@ function Cle({ nom, presente, prefixe, aide, enregistrer }: { nom: string; prese
         )}
       {!presente && <p className="aide">{aide}</p>}
       {souci && <p className="erreur">{souci}</p>}
+      {retrait && (
+        <Confirmer titre={`Retirer la clé ${nom} ?`} verbe="Retirer" non={() => setRetrait(false)} oui={() => { setRetrait(false); void envoyer(null) }}>
+          {perte} Elle est effacée de cette machine : tu pourras la remettre quand tu veux.
+        </Confirmer>
+      )}
     </>
   )
 }
@@ -68,10 +75,10 @@ const jouer = (son: string, fin: () => void): void => {
 }
 
 /**
- * Créer la voix de Tako : une description, Google fabrique la voix (Gemini
+ * Créer la voix de l'avatar : une description, Google fabrique la voix (Gemini
  * « voice design ») et rend un échantillon. Elle est choisie aussitôt.
  */
-function CreerVoix(): JSX.Element {
+function CreerVoix({ nom }: { nom: string }): JSX.Element {
   const [ouvert, setOuvert] = useState(false)
   const [description, setDescription] = useState(DESCRIPTION_TAKO)
   const [etat, setEtat] = useState<'' | 'cree' | 'joue'>('')
@@ -91,11 +98,11 @@ function CreerVoix(): JSX.Element {
     } else setEtat('')
   }
   if (!ouvert) {
-    return <button type="button" className="btn creer-voix" onClick={() => setOuvert(true)}>✦ Créer la voix de Tako</button>
+    return <button type="button" className="btn creer-voix" onClick={() => setOuvert(true)}>✦ Créer la voix de {nom}</button>
   }
   return (
     <div className="nouvelle-voix">
-      <strong>Décris la voix de Tako</strong>
+      <strong>Décris la voix de {nom}</strong>
       <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
       <small>Google la fabrique à partir de ta description. Tu peux en créer plusieurs et garder ta préférée.</small>
       {souci && <p className="erreur">{souci}</p>}
@@ -120,8 +127,7 @@ const POLICES: [Police, string, string][] = [
 export const MODELES: [ChoixModele, string, string][] = [
   ['auto', 'Auto', 'Sonnet pour le simple, Opus pour ce qui demande de réfléchir (trié par Haiku). Dans une longue conversation, Tako garde le même modèle : en changer ferait tout relire et vider tes limites plus vite.'],
   ['sonnet', 'Sonnet', 'Toujours Sonnet : rapide, et plus léger pour tes limites.'],
-  ['opus', 'Opus', 'Toujours Opus : le plus fort, et le plus gourmand.'],
-  ['claude', 'Claude Code', 'Le modèle réglé dans Claude Code (commande /model).']
+  ['opus', 'Opus', 'Toujours Opus : le plus fort, et le plus gourmand.']
 ]
 
 type Onglet = 'general' | 'voix' | 'comptes'
@@ -137,6 +143,7 @@ function Comptes({ comptes }: { comptes: Compte[] }): JSX.Element {
   /** Le compte dont la fenêtre de connexion est ouverte. */
   const [enCours, setEnCours] = useState<string | null>(null)
   const [souci, setSouci] = useState<string | null>(null)
+  const [aRetirer, setARetirer] = useState<Compte | null>(null)
   const connecter = async (id: string): Promise<void> => {
     setEnCours(id)
     setSouci(null)
@@ -172,7 +179,7 @@ function Comptes({ comptes }: { comptes: Compte[] }): JSX.Element {
           </div>
           {enCours !== c.id && !c.connecte && <button type="button" className="btn pri" disabled={!!enCours} onClick={() => void connecter(c.id)}>Se connecter</button>}
           {enCours !== c.id && c.connecte && <button type="button" className="lien-discret" disabled={!!enCours} onClick={() => void connecter(c.id)} title="Rouvrir la connexion (expirée, ou autre adresse)">Reconnecter</button>}
-          {!c.principal && enCours !== c.id && <button type="button" className="lien-discret" onClick={() => window.api.retirerCompte(c.id)} title="Retirer d’Encre (le compte Claude, lui, ne bouge pas)">Retirer</button>}
+          {!c.principal && enCours !== c.id && <button type="button" className="lien-discret" onClick={() => setARetirer(c)} title="Retirer d’Encre (le compte Claude, lui, ne bouge pas)">Retirer</button>}
         </div>
       ))}
       {souci && <p className="erreur-voix">{souci}</p>}
@@ -183,9 +190,14 @@ function Comptes({ comptes }: { comptes: Compte[] }): JSX.Element {
           <button type="submit" className="btn pri" disabled={!nom.trim()}>Ajouter</button>
         </form>
       ) : (
-        <button type="button" className="btn ajouter-compte" disabled={!!enCours} onClick={() => setAjout(true)}>＋ Ajouter un compte</button>
+        <button type="button" className="btn pri ajouter-compte" disabled={!!enCours} onClick={() => setAjout(true)}>＋ Ajouter un compte</button>
       )}
       <p className="aide">Une fenêtre de connexion vierge s’ouvre : connecte-toi avec le compte voulu, même si ton navigateur est sur un autre. Les conversations, skills et réglages restent les mêmes ; les outils reliés (Figma…) sont à relier à nouveau sur ce compte.</p>
+      {aRetirer && (
+        <Confirmer titre={`Retirer le compte ${aRetirer.nom} ?`} verbe="Retirer" non={() => setARetirer(null)} oui={() => { window.api.retirerCompte(aRetirer.id); setARetirer(null) }}>
+          Il sort d’Encre, avec sa connexion. Le compte Claude, lui, ne bouge pas : tu pourras le rajouter.
+        </Confirmer>
+      )}
     </div>
   )
 }
@@ -287,6 +299,7 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
   const qui = avatarDe(etat.comptes.find((c) => c.actif)?.avatar)
   const poser = (champs: Partial<R>): void => window.api.reglages(champs)
   const [essai, setEssai] = useState(false)
+  const [oubli, setOubli] = useState<{ id: string; nom: string } | null>(null)
   const [souciEssai, setSouciEssai] = useState<string | null>(null)
   // Une phrase de Tako dans la voix choisie, jouée ici même.
   const essayer = async (): Promise<void> => {
@@ -340,7 +353,7 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
                 <button key={id} type="button" role="radio" aria-checked={r.modele === id} className={r.modele === id ? 'on' : ''} onClick={() => poser({ modele: id })}>{nom}</button>
               ))}
             </div>
-            <p className="aide">{MODELES.find(([id]) => id === r.modele)?.[2]}</p>
+            <p className="aide">{MODELES.find(([id]) => id === r.modele)?.[2].replace('Tako', qui.nom)}</p>
           </section>
           <section>
             <h4>Police</h4>
@@ -391,18 +404,21 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
                   {r.modeleEleven === 'naturel'
                     ? 'Multilingual v2 : un vrai français, noms propres compris. Un peu plus lent, un crédit par caractère.'
                     : 'Flash : répond tout de suite, deux fois moins de crédits, mais écorche parfois les noms propres.'}{' '}
-                  Pour ajouter une voix : Voice Library sur elevenlabs.io → « Add to my voices », puis reviens sur cet onglet. Crédits épuisés : Tako répond par écrit.
+                  Pour ajouter une voix : Voice Library sur elevenlabs.io → « Add to my voices », puis reviens sur cet onglet. Crédits épuisés : {qui.nom} répond par écrit.
                 </p>
               </>
             )}
             {r.cleGemini && r.voixPerso.some((v) => r.voix === `gemini:${v.id}`) && (
-              <button type="button" className="lien" onClick={() => window.api.oublierVoix(r.voix.slice('gemini:'.length))}>Oublier cette voix</button>
+              <button type="button" className="lien" onClick={() => {
+                const id = r.voix.slice('gemini:'.length)
+                setOubli({ id, nom: r.voixPerso.find((v) => v.id === id)?.nom ?? 'cette voix' })
+              }}>Oublier cette voix</button>
             )}
-            {r.cleGemini && <p className="aide">Voix Gemini : quota gratuit limité, Tako répond par écrit quand il est atteint. « Illimitée » : voix Microsoft, gratuites et sans limite.</p>}
+            {r.cleGemini && <p className="aide">Voix Gemini : quota gratuit limité, {qui.nom} répond par écrit quand il est atteint. « Illimitée » : voix Microsoft, gratuites et sans limite.</p>}
           </section>
           <section>
             <h4>Parler</h4>
-            <Bascule on={r.veille} changer={(v) => poser({ veille: v })} titre="Réveil au mot « Tako »" aide="Reconnaissance sur la machine, rien ne sort." />
+            <Bascule on={r.veille} changer={(v) => poser({ veille: v })} titre={`Réveil au mot « ${qui.nom} »`} aide="« Encre » marche aussi. Reconnaissance sur la machine, rien ne sort." />
           </section>
           <section>
             <h4>Clés</h4>
@@ -410,23 +426,31 @@ export default function Reglages({ etat }: { etat: Etat }): JSX.Element {
               nom="Groq"
               presente={r.cleGroq}
               prefixe="gsk_"
+              perte="La dictée à la voix ne marchera plus."
               aide={`Pour transcrire ta voix (gratuit) : console.groq.com → API Keys. Chiffrée par ${OS}.`}
               enregistrer={(v) => window.api.cleGroq(v)}
             />
             <Cle
               nom="ElevenLabs"
               presente={r.cleEleven}
+              perte="Les voix ElevenLabs ne seront plus proposées."
               aide={`Pour les voix ElevenLabs : elevenlabs.io → profil → API Keys → Create (droits Text to Speech et Voices : Read). Chiffrée par ${OS}.`}
               enregistrer={(v) => window.api.cleEleven(v)}
             />
             <Cle
               nom="Gemini"
               presente={r.cleGemini}
+              perte="Les voix Gemini ne seront plus proposées."
               aide={`Facultative, pour des voix plus naturelles (quota gratuit limité) : aistudio.google.com → Get API key. Chiffrée par ${OS}.`}
               enregistrer={(v) => window.api.cleGemini(v)}
             />
-            {r.cleGemini && <CreerVoix />}
+            {r.cleGemini && <CreerVoix nom={qui.nom} />}
           </section>
+          {oubli && (
+            <Confirmer titre={`Oublier la voix ${oubli.nom} ?`} verbe="Oublier" non={() => setOubli(null)} oui={() => { window.api.oublierVoix(oubli.id); setOubli(null) }}>
+              Elle ne sera plus proposée. Tu pourras en créer une autre.
+            </Confirmer>
+          )}
         </>
       )}
 

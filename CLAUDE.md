@@ -232,14 +232,14 @@ gestes ; seuls le crâne et les membres (`forme()` par sorte) changent. Le
 motif irezumi reste au poulpe. Choix gardé dans `comptes.json` (`avatars`) ;
 le main recharge la bulle quand il change. Aperçu sans écran :
 `ENCRE_ICONE=<png> ENCRE_ICONE_AVATAR=nori npx electron .` (marche aussi
-quand Encre tourne). Restent « Tako » : voix (`STYLE_TAKO`), mot de réveil,
-menu de la zone de notification. **Animations pas encore vues en
+quand Encre tourne). Restent « Tako » : voix (`STYLE_TAKO`), menu de la zone
+de notification. Le mot de réveil suit l'avatar depuis le 14/12. **Animations pas encore vues en
 mouvement.**
 
 ### Modèle selon la demande (09/11)
 
-Réglages → Modèle : **Auto** (défaut), Sonnet, Opus, ou « Claude Code » (son
-propre réglage). En Auto, `main/tri.ts` choisit Sonnet (simple) ou Opus
+Réglages → Modèle : **Auto** (défaut), Sonnet ou Opus (« Claude Code », son
+propre `/model`, retiré le 14/12 : un choix enregistré repart en Auto). En Auto, `main/tri.ts` choisit Sonnet (simple) ou Opus
 (réfléchir) : les suites (« vas-y », « continue ») gardent le modèle d'avant,
 une pièce jointe ou un long message vont à Opus, le reste est tranché par
 Haiku en un mot (consigne avec exemples, réponse de l'assistant précédente en
@@ -583,3 +583,4 @@ Claude, « Fait en 6 s ».
 - **Perso sur le côté en plein écran (0.7.8, 02/12)** : la tête « guetteur » posée sur le champ gênait (croquis de Lucas). Nouvelle pose `cote` (`poulpe2d.ts`) : la scène « coin » de l'accueil, réduite à `min(w, h) / 640`, dans un canvas en bas à droite de `.colonne` (`styles.css`, largeur `min(340px, (100% - 820px) / 2)`). Requête de conteneur sur `.panneau.plein .colonne` : à partir de 1160 px, `cote` s'affiche et le guetteur se cache ; en dessous, le guetteur reste. Petit panneau inchangé. Vu en capture claire 1920 px ; **pas vu en sombre**.
 - **Tako en argile dans l'app (04/12, pas commité, pas publié)** : les vidéos par humeur de `design/argile-blender` (`export_humeurs.py` → `tako-argile-<humeur>.webm` et `-entree.webm`, 400 px) remplacent les boucles dessinées de Tako. `poulpe2d.ts` (`TAKO_ARGILE`) : l'humeur joue l'entrée « pouf » puis la boucle ; dans la bulle, le cadrage suit l'humeur (`cadres`, cercle dans l'image source) : **gros plan du visage au repos**, Tako **recule** en ~0,6 s juste assez pour voir son geste pendant une action (pas forcément en entier, demande de Lucas), puis revient sur le visage. Fond noir peint jusqu'à l'anneau (sinon un liseré du bureau entre le rond de 96 et l'anneau). `Bulle.tsx` transmet maintenant l'humeur au dessin. Vérif : `ENCRE_VERIF_HUMEURS=1` (bulle capturée à 0,3 s et 2,5 s de chaque humeur, `h-<humeur>-<ms>-bulle.png`). Planche des cadrages : `design/argile-blender/cadrages-planche.png`.
 - **Nori et Momo en argile (04/12, pas commité)** : même mécanique que Tako (`ANIMES` dans `poulpe2d.ts`, une vidéo par humeur + entrée « pouf », `<perso>-argile-*.webm`, portrait `<perso>-argile-portrait.png`). Rendus dans `design/argile-variantes/humeurs/<perso>` (`anime.py`) ; `export_humeurs.py nori momo` refait vidéos, portraits et cadrages (`design/argile-blender/cadres-<perso>.json`, à recopier dans `poulpe2d.ts`). Vérifié en captures sombres : bulle par humeur, accueil, plein écran, barre d'appel, Comptes. `ENCRE_VERIF_HUMEURS` attend que la bulle soit peinte (la première capture échouait, la suivante sortait noire). Anciens `nori-*`/`momo-*` (dessins) plus importés, à supprimer une fois validé.
+- **Décisions Réglages appliquées (14/12, pas publié)** : toute suppression passe par `Confirmer.tsx` (centrée, voile de la palette, Annuler a le focus) : clé, compte, voix sur mesure, jeton. Le réveil répond au nom de l'avatar actif (`NOMS` dans `lib/veille.ts`, `Veille.avatar(id)` posé par `Panneau.tsx`), « Encre » toujours ; libellés Réglages au nom de l'avatar (réveil, créer la voix, aide du modèle). « ＋ Ajouter un compte » et « Ajouter » (jeton) en `btn pri`. Vérif : `comptes.json` avec un second compte → capture `4-reglages-confirmer`. **Pas vu au micro** : Nori et Momo (variantes Vosk devinées).

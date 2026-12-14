@@ -36,7 +36,8 @@ function charger(): Stock {
   for (const [avatar, voix] of Object.entries(stock.voixAvatars)) {
     if (!voix.startsWith('eleven:') && !connues.some((v) => v.id === voix)) delete stock.voixAvatars[avatar]
   }
-  if (!['auto', 'sonnet', 'opus', 'claude'].includes(stock.modele)) stock.modele = DEFAUT.modele
+  // « Claude Code » (son propre /model) retiré le 14/12 : Auto couvre ce cas, ce choix repart en Auto.
+  if (!['auto', 'sonnet', 'opus'].includes(stock.modele)) stock.modele = DEFAUT.modele
   if (!['rapide', 'naturel'].includes(stock.modeleEleven)) stock.modeleEleven = DEFAUT.modeleEleven
   if (!['bricolage', 'space', 'inter'].includes(stock.police)) stock.police = DEFAUT.police
   if (!existe('groq')) heriterCle()

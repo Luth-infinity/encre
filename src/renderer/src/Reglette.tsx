@@ -14,8 +14,7 @@ export const MODES: { id: Mode; nom: string; aide: string }[] = [
 const AIDES_MODELE: Record<string, string> = {
   auto: 'Sonnet pour le simple, Opus quand il faut réfléchir.',
   sonnet: 'Rapide, et plus léger pour tes limites.',
-  opus: 'Le plus fort, et le plus gourmand.',
-  claude: 'Celui réglé dans Claude Code (/model).'
+  opus: 'Le plus fort, et le plus gourmand.'
 }
 
 type Option = { id: string; nom: string; aide?: string; image?: string; desactive?: boolean }

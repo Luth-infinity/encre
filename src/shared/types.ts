@@ -220,7 +220,7 @@ export type Police = 'bricolage' | 'space' | 'inter'
 
 /** `rapide` = Sonnet, `costaud` = Opus (`main/tri.ts`). */
 export type Niveau = 'rapide' | 'costaud'
-export type ChoixModele = 'auto' | 'sonnet' | 'opus' | 'claude'
+export type ChoixModele = 'auto' | 'sonnet' | 'opus'
 
 /** Un outil du catalogue d'Encre : son serveur MCP officiel. */
 export type OutilConnu = { nom: string; titre: string; aide: string; url: string }

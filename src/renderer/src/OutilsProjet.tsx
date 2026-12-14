@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Confirmer } from './Confirmer'
 import type { CompteFigma, OutilConnu, OutilMachine, Projet } from '@shared/types'
 
 /** Le serveur Figma officiel n'a pas de nom de compte : on l'appelle simplement « par défaut ». */
@@ -24,6 +25,7 @@ export default function OutilsProjet({ projet, racine }: { projet: Projet; racin
   const [autre, setAutre] = useState<{ nom: string; url: string } | null>(null)
   const [jeton, setJeton] = useState({ nom: '', valeur: '' })
   const [souci, setSouci] = useState<string | null>(null)
+  const [aRetirer, setARetirer] = useState<string | null>(null)
 
   const charger = (): void => {
     void window.api.outilsMachine(projet.id).then(setMachine)
@@ -107,7 +109,7 @@ export default function OutilsProjet({ projet, racine }: { projet: Projet; racin
             <button type="submit" className="btn" disabled={!autre.nom.trim() || !/^https:\/\//.test(autre.url.trim())}>Connecter</button>
           </form>
         )}
-        <p className="aide">Ajouté pour tous tes projets. Tu peux aussi le demander à Tako : « connecte Notion ».</p>
+        <p className="aide">Ajouté pour tous tes projets. Tu peux aussi le demander dans le chat : « connecte Notion ».</p>
       </section>
 
       <section>
@@ -145,17 +147,22 @@ export default function OutilsProjet({ projet, racine }: { projet: Projet; racin
           <div key={n} className="ligne jeton">
             <code>{n}</code>
             <span className="aide">chiffré</span>
-            <button type="button" className="lien" onClick={() => void window.api.jeton(projet.id, n, null)}>Retirer</button>
+            <button type="button" className="lien" onClick={() => setARetirer(n)}>Retirer</button>
           </div>
         ))}
         <form className="ligne" onSubmit={(e) => { e.preventDefault(); void ajouterJeton() }}>
           <input placeholder="NOM_DU_JETON" value={jeton.nom} onChange={(e) => setJeton({ ...jeton, nom: e.target.value })} spellCheck={false} />
           <input type="password" placeholder="Valeur" value={jeton.valeur} onChange={(e) => setJeton({ ...jeton, valeur: e.target.value })} autoComplete="off" />
-          <button type="submit" className="btn" disabled={!jeton.nom.trim() || !jeton.valeur.trim()}>Ajouter</button>
+          <button type="submit" className="btn pri" disabled={!jeton.nom.trim() || !jeton.valeur.trim()}>Ajouter</button>
         </form>
         <p className="aide">Donnés à Claude Code en variables d’environnement : un <code>.mcp.json</code> peut écrire <code>{'${NOM_DU_JETON}'}</code>.</p>
         {souci && <p className="erreur">{souci}</p>}
       </section>
+      {aRetirer && (
+        <Confirmer titre={`Retirer le jeton ${aRetirer} ?`} verbe="Retirer" non={() => setARetirer(null)} oui={() => { void window.api.jeton(projet.id, aRetirer, null); setARetirer(null) }}>
+          Claude Code ne le recevra plus dans {racine.nom}{racine.id !== projet.id ? ' ni ses sujets' : ''}. Un outil qui s’en sert devra être reconnecté.
+        </Confirmer>
+      )}
     </div>
   )
 }

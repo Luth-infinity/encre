@@ -699,6 +699,16 @@ kbd.raccourci { margin-left: 2px; color: var(--soft); }
 .pied-palette button:hover { background: var(--canvas); color: var(--ink); }
 .pied-palette button.fort { background: var(--lav); color: #0B0C0E; }
 .palette .nouveau { background: transparent; border-radius: 0; }
+/* Confirmation d'une suppression : même carte que la palette, centrée (Confirmer.tsx). */
+.confirmer {
+  position: absolute; z-index: 31; top: 50%; left: 50%; translate: -50% -50%; width: min(360px, calc(100% - 32px));
+  display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--card); border-radius: 18px;
+  box-shadow: 0 0 0 1px var(--line-fort), 0 18px 40px -16px rgba(11,12,14,.45); animation: monte .25s cubic-bezier(.25,1.3,.5,1) both;
+}
+.confirmer strong { font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.confirmer p { margin: 0; color: var(--soft); font-size: 13px; line-height: 1.45; }
+.confirmer .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.confirmer .btn:not(.pri) { background: var(--canvas); }
 
 /* ─── Rebranding (26/11) : les couleurs, le titre et le champ de design/projets-calme.html ───
    La 0.7.0 avait gardé l'ancien habillage (fond teinté par projet, champ carré, modes et jauges

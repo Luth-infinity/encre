@@ -1064,6 +1064,13 @@ async function verifier(dossier: string): Promise<void> {
       await js(`document.querySelector('.onglets button:nth-child(${n})')?.click()`)
       await attendre(700)
       await capturer(`${nom}-${n}`)
+      // La confirmation avant de retirer un compte (il en faut un second dans comptes.json).
+      if (n === 3 && (await js(`(() => { const b = [...document.querySelectorAll('.compte .lien-discret')].find((x) => x.textContent === 'Retirer'); b?.click(); return !!b })()`))) {
+        await attendre(500)
+        await capturer('4-reglages-confirmer')
+        await js(`document.querySelector('.confirmer .btn:not(.pri)')?.click()`)
+        await attendre(300)
+      }
     }
     await js(`document.querySelector('${sel}')?.click()`)
     await attendre(400)

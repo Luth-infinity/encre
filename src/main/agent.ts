@@ -177,7 +177,6 @@ type Choix = { modele?: string; effort?: EffortLevel }
  */
 async function choisirModele(projet: Projet, texte: string, pieces: number, chaud: boolean, compte: string): Promise<Choix> {
   const choix = reglages().modele
-  if (choix === 'claude') return {}
   if (choix !== 'auto') return { modele: choix }
   const avant = projet.niveau ?? null
   // La réponse précédente aide Haiku à voir si la demande poursuit un travail en cours.

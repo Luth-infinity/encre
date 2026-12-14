@@ -20,10 +20,16 @@ import { flux as ouvrirFlux } from './micro'
  */
 
 /**
- * Le poulpe s'appelle Tako. Le petit modèle Vosk ne connaît pas ce mot : il
- * écrit ce qui s'en approche (« taco », « tacot »…). « Encre » marche toujours.
+ * Le réveil suit l'avatar du compte : on appelle celui qu'on voit. Le petit
+ * modèle Vosk ne connaît pas ces noms : il écrit ce qui s'en approche
+ * (« taco », « tacot »…). « Encre » marche toujours, quel que soit l'avatar.
  */
-const MOTS = ['tako', 'taco', 'tacot', 'tacos', 'takot', 'encre', 'ancre']
+const NOMS: Record<string, string[]> = {
+  tako: ['tako', 'taco', 'tacot', 'tacos', 'takot'],
+  nori: ['nori', 'noris', 'nory', 'norie', 'norrie'],
+  momo: ['momo', 'momos', 'mommo']
+}
+const TOUJOURS = ['encre', 'ancre']
 
 /** En dessous, c'est du silence : inutile de réveiller le reconnaisseur. */
 const SEUIL_SILENCE = 0.014
@@ -85,6 +91,11 @@ export class Veille {
   surEnonce: ((texte: string) => void) | null = null
   /** Branché par l'overlay : ce que la veille entend, vers `journal.log`. */
   journal: ((ligne: string) => void) | null = null
+  /** Les mots qui réveillent : le nom de l'avatar actif (voir `NOMS`), puis « Encre ». */
+  mots: string[] = [...NOMS.tako, ...TOUJOURS]
+  avatar(id: string): void {
+    this.mots = [...(NOMS[id] ?? NOMS.tako), ...TOUJOURS]
+  }
 
   private constructor(private surMot: () => void) {}
 
@@ -296,7 +307,7 @@ export class Veille {
   private examiner(texte: string, definitif: boolean): void {
     // Au repos, la veille entend tout ce qui se dit dans la pièce : on ne
     // consigne que ce qui la concerne (son nom), jamais le reste.
-    if (definitif && (this.mode === 'commande' || /\b(tako|taco|tacot|tacos|takot|encre|ancre)\b/i.test(texte))) {
+    if (definitif && (this.mode === 'commande' || aplatir(texte).split(' ').some((m) => this.mots.includes(m)))) {
       this.journal?.(
         `veille (${this.mode}${this.ignorerFinal ? ', ignoré' : ''}) : « ${texte.slice(0, 60)} »`
       )
@@ -316,7 +327,7 @@ export class Veille {
     // C'est le **dernier** mot qui compte, pas l'énoncé entier : on appelle
     // Iris au milieu d'une phrase, ou juste après avoir parlé à quelqu'un
     // d'autre.
-    if (!MOTS.includes(mots[mots.length - 1])) return
+    if (!this.mots.includes(mots[mots.length - 1])) return
 
     const maintenant = Date.now()
     if (maintenant - this.dernierMot < REPOS_ENTRE_DEUX) return

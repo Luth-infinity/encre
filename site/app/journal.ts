@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.2',
+    date: '2026-12-14',
+    titre: 'Des réglages plus sûrs',
+    texte: 'Plus rien ne disparaît sur un clic de travers : chaque retrait demande confirmation. Et ton compagnon répond à son propre nom.',
+    points: [
+      'Retirer une clé, un compte, une voix ou un jeton demande maintenant de confirmer, en disant ce que tu perds.',
+      'Le réveil à la voix suit le compagnon choisi : on dit « Nori » ou « Momo », plus seulement « Tako ».',
+      'Trois modèles au choix (Auto, Sonnet, Opus) : Auto fait déjà ce que faisait « Claude Code ».',
+      'Les libellés des réglages parlent de ton compagnon par son nom, et les boutons d’ajout se voient mieux.'
+    ]
+  },
+  {
     version: '0.8.1',
     date: '2026-12-06',
     titre: 'Des gestes plus lisibles',
