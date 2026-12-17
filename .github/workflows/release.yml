@@ -52,8 +52,32 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
+  # Encre sans écran pour Android (Termux) : le cœur en Node seul et
+  # l'interface web, que `scripts/termux.sh` télécharge. Après Windows : la
+  # release brouillon existe alors.
+  telephone:
+    needs: [windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:serveur
+      - name: Emballer
+        run: |
+          mkdir -p paquet/out
+          cp -r out/serveur out/renderer paquet/out/
+          mv paquet/out/serveur/package.json paquet/
+          tar czf encre-telephone.tar.gz -C paquet .
+      - run: gh release upload "${GITHUB_REF_NAME}" encre-telephone.tar.gz --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   publier:
-    needs: [windows, macos]
+    needs: [windows, macos, telephone]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

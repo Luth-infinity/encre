@@ -34,6 +34,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); ou
 .bulle:active { cursor: grabbing; }
 /* Le canvas couvre toute la fenêtre : l'avatar y est peint dans un disque noir qui va jusqu'à l'anneau (sinon un liseré du bureau entre les deux). */
 .bulle .debord { position: absolute; inset: -18px; width: calc(100% + 36px); height: calc(100% + 36px); z-index: 1; pointer-events: none; }
+/* Mini-bulle (réduite d'un bloc par le main, d'où les tailles en « grande bulle ») : le nombre de sujets où ce perso travaille, sur l'anneau, à sa couleur. */
+.bulle .nb-fils { position: absolute; top: -12px; right: -12px; z-index: 3; min-width: 34px; height: 34px; padding: 0 8px; box-sizing: border-box; border-radius: 999px; background: #0B0C0E; color: #fff; box-shadow: 0 0 0 4px var(--mood); font: 800 20px/34px 'Inter Tight', sans-serif; text-align: center; pointer-events: none; }
 .bulle::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--mood); pointer-events: none; }
 .bulle.ping::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--mood); animation: ping 1.4s ease-out infinite; pointer-events: none; }
 @keyframes ping { to { inset: -17px; opacity: 0; } }
@@ -815,6 +817,11 @@ header .actions { margin-left: auto; }
 .palette > input { margin: 12px 12px 6px; padding: 11px 16px; border: 0; border-radius: 999px; background: var(--canvas); }
 .palette > input:focus { box-shadow: 0 0 0 1.5px var(--lav-fort); }
 .cartes-palette { overflow-y: auto; min-height: 0; padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+/* Ouverte par la mini-bulle d'un perso : ses fils en tête, dans une carte, avec son portrait. */
+.cartes-palette .perso-fils { padding: 4px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line-fort); overflow: visible; flex: none; }
+.cartes-palette .perso-fils .section { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px 6px; font-size: 12px; font-weight: 500; color: var(--soft); }
+.cartes-palette .perso-fils .section b { color: var(--ink); font-weight: 700; }
+.cartes-palette .perso-fils .section img { width: 22px; height: 22px; border-radius: 50%; flex: none; }
 .cartes-palette .rien { margin: 0; padding: 12px 4px; color: var(--soft); font-size: 13px; }
 .carte-fil { flex: none; background: var(--card); border-radius: 14px; padding: 10px 10px 10px 12px; box-shadow: 0 0 0 1px var(--line-fort); }
 .carte-fil.ici { box-shadow: 0 0 0 1.5px var(--lav-fort); }
@@ -943,3 +950,7 @@ button.icone-carre:hover { color: var(--ink); }
 .page section:has(.deroulant-liste) { position: relative; z-index: 3; }
 .ligne-carte .a-connecter { align-self: flex-start; border: 0; background: transparent; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--lav-fort); text-decoration: underline; text-underline-offset: 2px; }
 .ligne-carte .a-connecter:hover { color: var(--ink); }
+/* Encre sans écran, ouvert dans le navigateur du téléphone : l'interface prend
+   tout l'écran, sans le cadre ni l'ombre de la fenêtre flottante du bureau. */
+html[data-web] body { background: var(--card); }
+html[data-web] .panneau { inset: 0; border-radius: 0; box-shadow: none; }

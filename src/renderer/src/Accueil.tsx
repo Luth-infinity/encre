@@ -46,7 +46,8 @@ export function EnAttente({ etat, projet, ouvrir, palette, raccourci }: { etat: 
   return (
     <p className="reprendre">
       {recents.length > 0 && <>Reprendre : {recents.map((p, i) => <span key={p.id}>{i > 0 && ' · '}<button type="button" onClick={() => ouvrir(p.id)}>{p.nom}</button></span>)} · </>}
-      <button type="button" onClick={palette}><kbd>{raccourci}</kbd> tous les projets</button>
+      {/* Au doigt, pas de clavier : le rappel du raccourci n'a pas de sens. */}
+      <button type="button" onClick={palette}>{window.api.web ? 'Tous les projets' : <><kbd>{raccourci}</kbd> tous les projets</>}</button>
     </p>
   )
 }

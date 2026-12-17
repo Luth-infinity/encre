@@ -23,7 +23,11 @@ export type Projet = {
   derniere: number
   /** Le projet Libre : questions sans projet, toujours là, jamais retiré. */
   libre?: boolean
-  /** Le compte Claude de ce projet (id de `comptes.json`), porté par le projet et non par ses sujets. Absent : il suit le compte en cours. */
+  /**
+   * Le compte Claude de ce fil (id de `comptes.json`), donc son perso. Un sujet peut avoir le sien
+   * (Momo sur un sujet, Tako sur un autre) ; sinon il prend celui de son projet. Posé au premier
+   * message : sans ça, un fil suivait le dernier compte utilisé et changeait de perso en route.
+   */
   compte?: string
   /** Les comptes Figma branchés (noms de serveurs MCP déjà reliés par `claude mcp login`). */
   figma?: string[]

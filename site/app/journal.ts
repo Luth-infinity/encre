@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.4',
+    date: '2026-12-17',
+    titre: 'Un compagnon par sujet',
+    texte: 'Avec plusieurs comptes Claude, chaque sujet garde son compagnon. Quand un autre travaille ailleurs, il apparaît en petit au-dessus de la bulle.',
+    points: [
+      'Le compagnon d’un sujet reste le sien : changer de projet ne le remplace plus par le dernier utilisé.',
+      'Une petite bulle par compagnon au travail, avec son humeur et le nombre de sujets en cours.',
+      'Un clic sur elle mène à son sujet, ou propose de choisir parmi les siens.',
+      'Chaque compagnon répond avec son nom, son ton et sa voix, même quand deux travaillent en même temps.'
+    ]
+  },
+  {
     version: '0.8.3',
     date: '2026-12-14',
     titre: 'Des réglages rangés',

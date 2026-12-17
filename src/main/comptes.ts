@@ -21,7 +21,7 @@ import { journal } from './journal'
 
 /** `avatars` : l'avatar choisi par compte (le principal compris) ; absent = Tako. */
 type Stock = { comptes: { id: string; nom: string }[]; actif: string; avatars?: Record<string, string> }
-const PRINCIPAL = 'principal'
+export const PRINCIPAL = 'principal'
 const PARTAGES = ['projects', 'skills', 'plugins', 'agents', 'commands', 'file-history', 'todos']
 
 const fichier = (): string => join(app.getPath('userData'), 'comptes.json')
@@ -138,6 +138,8 @@ export function rapatrierSession(compte: string, session: string): void {
 }
 /** L'avatar du compte en cours : son nom et son ton passent dans la consigne. */
 export const avatarActif = (): Avatar => avatarDe(charger().avatars?.[charger().actif])
+/** L'avatar d'un compte donné : chaque fil parle avec le perso de son compte, pas celui affiché. */
+export const avatarDu = (compte: string): Avatar => avatarDe(charger().avatars?.[compte])
 
 export function choisirAvatar(compte: string, avatar: string): void {
   const s = charger()

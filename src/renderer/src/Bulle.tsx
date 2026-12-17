@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { avatarDe, type Espece, type Humeur } from '@shared/types'
+import { AVATARS, avatarDe, type Espece, type Humeur } from '@shared/types'
 import { COULEURS } from './poulpe'
 import { creerPoulpe2D, type Poulpe2D } from './poulpe2d'
 
@@ -12,8 +12,17 @@ const NOMS: Record<Humeur, string> = {
  * de son humeur. Clic = panneau, glisser = déplacer (on suit le pointeur à la
  * main : une zone `drag` d'Electron mangerait le clic), clic droit = menu.
  */
+/**
+ * Mini-bulle (`?mini=<compte>`) : un autre perso qui travaille sur un fil qu'on
+ * ne regarde pas. Même page réduite par le main ; perso, humeur et nombre de
+ * fils viennent de l'adresse, puis du canal `mini`.
+ */
+const PARAMS = new URLSearchParams(location.search)
+const MINI = PARAMS.get('mini')
+
 export default function Bulle(): JSX.Element {
-  const [humeur, setHumeur] = useState<Humeur>('repos')
+  const [humeur, setHumeur] = useState<Humeur>(((MINI && PARAMS.get('humeur')) || 'repos') as Humeur)
+  const [nbFils, setNbFils] = useState(Number(PARAMS.get('fils') ?? 0))
   // Tako en argile change de geste et de cadrage avec l'humeur ; lue aussi à la création du dessin.
   const humeurRef = useRef<Humeur>('repos')
   humeurRef.current = humeur
@@ -35,6 +44,15 @@ export default function Bulle(): JSX.Element {
   useEffect(() => poulpe.current?.humeur(humeur), [humeur])
 
   useEffect(() => {
+    if (MINI) {
+      setEspece((PARAMS.get('espece') ?? 'poulpe') as Espece)
+      return window.api.surMini((h, n) => {
+        setHumeur(h)
+        setNbFils(n)
+        setChange(false)
+        requestAnimationFrame(() => setChange(true))
+      })
+    }
     // L'avatar du compte en cours ; le main recharge la bulle quand il change.
     void window.api.etat().then(async (e) => {
       const a = avatarDe(e.comptes.find((c) => c.actif)?.avatar)
@@ -88,11 +106,17 @@ export default function Bulle(): JSX.Element {
     }
   }
 
+  const nom = AVATARS.find((a) => a.espece === espece)?.nom ?? ''
+  // Au survol, la mini-bulle dit qui c'est, ce qu'il fait, et ce qu'un clic fera.
+  const titre = MINI
+    ? `${nom} · ${NOMS[humeur]}${nbFils > 1 ? ` sur ${nbFils} sujets` : ''}
+${nbFils > 1 ? 'Clic : choisir le sujet' : 'Clic : y aller'}`
+    : NOMS[humeur]
   return (
     <div
-      className={`bulle ${humeur === 'accord' ? 'ping' : ''} ${presse ? 'presse' : ''} ${rebond ? 'clic' : ''} ${change ? 'change' : ''}`}
+      className={`bulle ${MINI ? 'mini' : ''} ${humeur === 'accord' ? 'ping' : ''} ${presse ? 'presse' : ''} ${rebond ? 'clic' : ''} ${change ? 'change' : ''}`}
       style={{ '--mood': COULEURS[humeur] } as React.CSSProperties}
-      title={NOMS[humeur]}
+      title={titre}
       onPointerDown={bas}
       onPointerMove={bouge}
       onPointerUp={haut}
@@ -104,6 +128,7 @@ export default function Bulle(): JSX.Element {
       onContextMenu={(e) => { e.preventDefault(); window.api.bulleMenu() }}
     >
       {espece && <canvas ref={debord} className="debord" />}
+      {MINI && nbFils > 1 && <span className="nb-fils" aria-label={`${nbFils} sujets en cours`}>{nbFils}</span>}
       {clic > 0 && (
         // La clé change à chaque clic : l'onde et les gouttes repartent de zéro (la vidéo, elle, ne bouge pas).
         <span key={clic} className="eclat">

@@ -22,9 +22,10 @@ const vivante = (f: BrowserWindow | null): BrowserWindow | null => (f && !f.isDe
 export const laBulle = (): BrowserWindow | null => vivante(bulle)
 export const lePanneau = (): BrowserWindow | null => vivante(panneau)
 
-function charger(f: BrowserWindow, vue: 'bulle' | 'panneau'): void {
-  if (is.dev && process.env.ELECTRON_RENDERER_URL) void f.loadURL(`${process.env.ELECTRON_RENDERER_URL}?vue=${vue}`)
-  else void f.loadFile(join(__dirname, '../renderer/index.html'), { query: { vue } })
+function charger(f: BrowserWindow, vue: 'bulle' | 'panneau', extra: Record<string, string> = {}): void {
+  const query = { vue, ...extra }
+  if (is.dev && process.env.ELECTRON_RENDERER_URL) void f.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${new URLSearchParams(query)}`)
+  else void f.loadFile(join(__dirname, '../renderer/index.html'), { query })
   f.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)
     // Une image locale montrée dans le fil (capture faite par Claude) s'ouvre dans la visionneuse.
@@ -126,6 +127,14 @@ export function reparerBulle(fort: boolean): void {
   if (fort || !b.isAlwaysOnTop()) b.setAlwaysOnTop(true, 'floating')
   // Pas pendant un menu d'Encre ni quand le panneau a la main : la bulle passerait par-dessus le menu.
   if (process.platform === 'win32' && !menuOuvert && !lePanneau()?.isFocused()) b.moveTop()
+  for (const m of minis.values()) {
+    if (m.fenetre.isDestroyed()) continue
+    if (m.fenetre.isMinimized()) m.fenetre.restore()
+    if (!m.fenetre.isVisible()) m.fenetre.showInactive()
+    if (fort || !m.fenetre.isAlwaysOnTop()) m.fenetre.setAlwaysOnTop(true, 'floating')
+    if (process.platform === 'win32' && !menuOuvert && !lePanneau()?.isFocused()) m.fenetre.moveTop()
+  }
+  placerMinis()
 }
 
 let menuOuvert = false
@@ -166,8 +175,8 @@ export function creerPanneau(): BrowserWindow {
   surTousLesBureaux(panneau)
   // En plein écran, le panneau est une fenêtre comme les autres : s'il passe
   // derrière (clic sur Firefox…), la bulle revient, sinon Tako disparaissait.
-  panneau.on('blur', () => { if (plein) laBulle()?.showInactive() })
-  panneau.on('focus', () => { if (plein) laBulle()?.hide() })
+  panneau.on('blur', () => { if (plein) { laBulle()?.showInactive(); montrerMinis(true) } })
+  panneau.on('focus', () => { if (plein) { laBulle()?.hide(); montrerMinis(false) } })
   charger(panneau, 'panneau')
   panneau.on('closed', () => (panneau = null))
   return panneau
@@ -220,9 +229,11 @@ function poserPlein(oui: boolean): void {
     p.setAlwaysOnTop(false)
     p.setBounds(zone)
     b?.hide()
+    montrerMinis(false)
   } else {
     p.setAlwaysOnTop(true, 'floating')
     b?.showInactive()
+    montrerMinis(true)
     placer()
   }
   p.webContents.send('plein', oui)
@@ -250,6 +261,7 @@ export function cacherPanneau(): void {
   lePanneau()?.hide()
   if (plein) poserPlein(false)
   laBulle()?.showInactive()
+  montrerMinis(true)
 }
 
 export function basculerPanneau(): void {
@@ -279,6 +291,7 @@ export function deplacerBulle(dx: number, dy: number): void {
   if (!b) return
   const [x, y] = b.getPosition()
   poserBulle(b, x + dx, y + dy)
+  placerMinis()
   if (lePanneau()?.isVisible()) placer()
 }
 
@@ -292,10 +305,116 @@ export function rangerBulle(): void {
   const nx = Math.min(Math.max(zone.x, x), zone.x + zone.width - TAILLE_BULLE)
   const ny = Math.min(Math.max(zone.y, y), zone.y + zone.height - TAILLE_BULLE)
   poserBulle(b, nx, ny)
+  placerMinis()
   if (lePanneau()?.isVisible()) placer()
 }
 
 export function aTous(canal: string, ...args: unknown[]): void {
   laBulle()?.webContents.send(canal, ...args)
   lePanneau()?.webContents.send(canal, ...args)
+}
+
+/**
+ * Les mini-bulles : quand un autre perso (un autre compte Claude) travaille
+ * sur un fil qu'on ne regarde pas, il apparaît en petit au-dessus de la bulle,
+ * avec son humeur. Une seule grande bulle aurait mélangé les deux persos (elle
+ * montrait le dernier compte utilisé). Elles suivent la bulle, se cachent avec
+ * elle, et disparaissent quand leur perso a fini.
+ */
+export const TAILLE_MINI = 80
+/** Le rond de la mini-bulle dans sa fenêtre (même proportions que la grande : 96 dans 132). */
+const ROND_MINI = Math.round((TAILLE_MINI * 96) / TAILLE_BULLE)
+const ECART_MINI = 6
+
+export interface Mini { compte: string; espece: string; humeur: string; fils: number }
+const minis = new Map<string, { fenetre: BrowserWindow; mini: Mini }>()
+let minisVisibles = true
+export const lesMinis = (): BrowserWindow[] => [...minis.values()].map((m) => m.fenetre).filter((f) => !f.isDestroyed())
+
+/** Le compte d'une mini-bulle, d'après la page qui écrit (clic, glisser). Null pour la grande bulle. */
+export function compteDeMini(contenu: Electron.WebContents): string | null {
+  for (const [compte, m] of minis) if (!m.fenetre.isDestroyed() && m.fenetre.webContents === contenu) return compte
+  return null
+}
+
+function creerMini(mini: Mini): BrowserWindow {
+  const f = new BrowserWindow({
+    width: TAILLE_MINI, height: TAILLE_MINI, frame: false, transparent: true, resizable: false, maximizable: false,
+    skipTaskbar: true, hasShadow: false, focusable: false, alwaysOnTop: true, show: false, title: 'Encre',
+    acceptFirstMouse: true, webPreferences: preferences
+  })
+  f.setAlwaysOnTop(true, 'floating')
+  surTousLesBureaux(f)
+  // La même page que la grande bulle, réduite d'un bloc : vidéo, anneau et gestes gardent leurs proportions.
+  f.webContents.on('did-finish-load', () => {
+    f.webContents.setZoomFactor(TAILLE_MINI / TAILLE_BULLE)
+    // Une mise à jour arrivée pendant le chargement s'est perdue : on renvoie l'état du moment.
+    const m = minis.get(mini.compte)?.mini
+    if (m) f.webContents.send('mini', m.humeur, m.fils)
+  })
+  f.once('ready-to-show', () => { if (minisVisibles && laBulle()?.isVisible()) f.showInactive() })
+  f.on('minimize', () => setTimeout(() => { if (!f.isDestroyed()) f.restore() }, 100))
+  f.webContents.on('render-process-gone', () => { if (!f.isDestroyed()) f.webContents.reload() })
+  charger(f, 'bulle', { mini: mini.compte, espece: mini.espece, humeur: mini.humeur, fils: String(mini.fils) })
+  return f
+}
+
+/** Pose les mini-bulles voulues : crée, met à jour (humeur, nombre de sujets), ferme les autres. */
+export function poserMinis(voulues: Mini[]): void {
+  for (const [compte, m] of minis) {
+    if (voulues.some((v) => v.compte === compte)) continue
+    if (!m.fenetre.isDestroyed()) m.fenetre.close()
+    minis.delete(compte)
+  }
+  for (const v of voulues) {
+    const deja = minis.get(v.compte)
+    if (deja && !deja.fenetre.isDestroyed() && deja.mini.espece === v.espece) {
+      if (deja.mini.humeur !== v.humeur || deja.mini.fils !== v.fils) deja.fenetre.webContents.send('mini', v.humeur, v.fils)
+      deja.mini = v
+      continue
+    }
+    if (deja && !deja.fenetre.isDestroyed()) deja.fenetre.close()
+    minis.set(v.compte, { fenetre: creerMini(v), mini: v })
+  }
+  placerMinis()
+}
+
+/**
+ * Empilées au-dessus de la bulle, centrées sur elle ; en dessous s'il n'y a
+ * pas la place en haut de l'écran (bulle posée tout en haut).
+ */
+export function placerMinis(): void {
+  const b = laBulle()
+  if (!b || !minis.size) return
+  const [bx, by] = b.getPosition()
+  const zone = screen.getDisplayNearestPoint({ x: bx + TAILLE_BULLE / 2, y: by + TAILLE_BULLE / 2 }).workArea
+  const marge = (TAILLE_MINI - ROND_MINI) / 2
+  // Bord extérieur des anneaux (3 px à 6 px du rond, réduits d'autant sur la mini) : c'est entre eux qu'on garde l'écart.
+  const anneau = 6, anneauMini = Math.round((6 * TAILLE_MINI) / TAILLE_BULLE)
+  const hautRond = by + (TAILLE_BULLE - 96) / 2
+  const basRond = by + (TAILLE_BULLE + 96) / 2
+  const pas = ROND_MINI + 2 * anneauMini + ECART_MINI
+  const n = minis.size
+  const premier = hautRond - anneau - ECART_MINI - anneauMini - ROND_MINI
+  const enHaut = premier - (n - 1) * pas - marge >= zone.y
+  const x = Math.round(bx + (TAILLE_BULLE - TAILLE_MINI) / 2)
+  let i = 0
+  for (const m of minis.values()) {
+    if (m.fenetre.isDestroyed()) continue
+    const rond = enHaut ? premier - i * pas : basRond + anneau + ECART_MINI + anneauMini + i * pas
+    const y = rond - marge
+    m.fenetre.setBounds({ x, y: Math.round(y), width: TAILLE_MINI, height: TAILLE_MINI })
+    i++
+  }
+}
+
+/** Les mini-bulles vivent avec la grande : cachées en plein écran, revenues avec elle. */
+function montrerMinis(oui: boolean): void {
+  minisVisibles = oui
+  for (const m of minis.values()) {
+    if (m.fenetre.isDestroyed()) continue
+    if (oui) m.fenetre.showInactive()
+    else m.fenetre.hide()
+  }
+  if (oui) placerMinis()
 }

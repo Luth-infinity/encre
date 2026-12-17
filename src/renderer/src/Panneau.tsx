@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, Fragment } from 'react'
-import { appliquer, avatarDe, type Bloc, type Cite, type Diff, type Etat, type Fenetre, type Humeur, type Limites, type Outil, type PieceJointe, type Projet, type Reponse } from '@shared/types'
+import { appliquer, AVATARS, avatarDe, type Bloc, type Cite, type Diff, type Etat, type Fenetre, type Humeur, type Limites, type Outil, type PieceJointe, type Projet, type Reponse } from '@shared/types'
 import Accueil, { Creature, EnAttente } from './Accueil'
 import Appel from './Appel'
 import { Agrandir, Chevron, Micro, Prise, Reduire, Roue } from './icones'
@@ -265,7 +265,14 @@ function CarteProjet({ etat, r, sujets, sel, deplie, basculer, ouvrir }: {
  * replié en une ligne « Projets rangés ». La liste de 25 projets à plat avec leurs arbres
  * était « trop le bordel » (28/11). On tape pour chercher parmi tous, projets et sujets mélangés.
  */
-function Palette({ etat, avant, ouvrir, fermer }: { etat: Etat; avant: Projet | null; ouvrir: (id: string) => void; fermer: () => void }): JSX.Element {
+/**
+ * `perso` : la palette ouverte par la mini-bulle d'un perso qui travaille sur
+ * plusieurs fils. Ses fils viennent en tête (« Momo travaille sur… »), le
+ * premier est déjà sélectionné : Entrée y va.
+ */
+function Palette({ etat, avant, ouvrir, fermer, perso }: {
+  etat: Etat; avant: Projet | null; ouvrir: (id: string) => void; fermer: () => void; perso?: { nom: string; ids: string[] } | null
+}): JSX.Element {
   const [q, setQ] = useState('')
   const [n, setN] = useState(0)
   const [cree, setCree] = useState(false)
@@ -288,7 +295,9 @@ function Palette({ etat, avant, ouvrir, fermer }: { etat: Etat; avant: Projet | 
   const trouves = q.trim()
     ? [...etat.projets].sort((a, b) => b.derniere - a.derniere).filter((p) => plat(`${p.libre ? 'Libre' : p.nom} ${racineDe(p).nom}`).includes(plat(q.trim())))
     : []
-  const longueur = q.trim() ? trouves.length : cartes.length
+  const filsPerso = !q.trim() && !ranges && perso ? perso.ids.map((id) => etat.projets.find((p) => p.id === id)).filter((p): p is Projet => !!p) : []
+  const avPerso = perso ? AVATARS.find((a) => a.nom === perso.nom) : undefined
+  const longueur = q.trim() ? trouves.length : filsPerso.length + cartes.length
   useEffect(() => setN(0), [q, ranges])
   const basculer = (id: string): void => setDeplies((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]))
   return (
@@ -309,7 +318,7 @@ function Palette({ etat, avant, ouvrir, fermer }: { etat: Etat; avant: Projet | 
                   if (e.key === 'ArrowDown') { e.preventDefault(); setN((x) => Math.min(x + 1, longueur - 1)) }
                   if (e.key === 'ArrowUp') { e.preventDefault(); setN((x) => Math.max(x - 1, 0)) }
                   if (e.key === 'Enter') {
-                    const p = q.trim() ? trouves[n] : cartes[n]
+                    const p = q.trim() ? trouves[n] : n < filsPerso.length ? filsPerso[n] : cartes[n - filsPerso.length]
                     if (p) ouvrir(p.id)
                   }
                   if (e.key === 'Escape') {
@@ -328,6 +337,15 @@ function Palette({ etat, avant, ouvrir, fermer }: { etat: Etat; avant: Projet | 
                 )
                 : (
                   <div className="cartes-palette">
+                    {filsPerso.length > 0 && (
+                      <div className="liste-palette perso-fils" role="listbox" aria-label={`${perso?.nom} travaille sur ces sujets`}>
+                        <p className="section">
+                          {avPerso && <img src={portrait(avPerso.espece)} alt="" />}
+                          <span><b>{perso?.nom}</b> travaille sur {filsPerso.length} sujets · choisis où aller</span>
+                        </p>
+                        {filsPerso.map((p, i) => <LigneFil key={p.id} etat={etat} p={p} sel={i === n} survol={() => setN(i)} ouvrir={ouvrir} />)}
+                      </div>
+                    )}
                     {/* En petit panneau, l'en-tête n'a plus la place pour « ← » : le fil quitté se retrouve ici. */}
                     {!ranges && avant && avant.id !== etat.actif && (
                       <button type="button" className="revenir" onClick={() => ouvrir(avant.id)} data-fil={avant.libre ? 'Libre' : avant.nom}>
@@ -338,7 +356,7 @@ function Palette({ etat, avant, ouvrir, fermer }: { etat: Etat; avant: Projet | 
                       <button type="button" className="revenir" onClick={() => setRanges(false)}>← Projets de la semaine</button>
                     )}
                     {cartes.map((r, i) => (
-                      <CarteProjet key={r.id} etat={etat} r={r} sujets={sujetsDe(r.id)} sel={i === n}
+                      <CarteProjet key={r.id} etat={etat} r={r} sujets={sujetsDe(r.id)} sel={i + filsPerso.length === n}
                         deplie={deplies.includes(r.id)} basculer={() => basculer(r.id)} ouvrir={ouvrir} />
                     ))}
                     {!cartes.length && !ranges && (
@@ -517,6 +535,9 @@ export default function Panneau(): JSX.Element {
   const actif = useRef<string | null>(null)
   const [vue, setVue] = useState<Vue>('chat')
   const [palette, setPalette] = useState(false)
+  /** La palette a été ouverte par la mini-bulle d'un perso : ses fils en tête. */
+  const [perso, setPerso] = useState<{ nom: string; ids: string[] } | null>(null)
+  useEffect(() => { if (!palette) setPerso(null) }, [palette])
   const [bascule, setBascule] = useState(false)
   const basculeOuverte = useRef(false)
   basculeOuverte.current = bascule
@@ -578,6 +599,7 @@ export default function Panneau(): JSX.Element {
         setTimeout(() => setMuet((m) => (m && Date.now() >= m.jusqua ? null : m)), 8200)
       }),
       window.api.surFilChange((id) => void montrerFil(id)),
+      window.api.surPaletteFils((nom, ids) => { setPerso({ nom, ids }); setPalette(true) }),
       window.api.surRenommer((id) => setEtat((e) => {
         const p = e?.projets.find((x) => x.id === id)
         if (p) setRenomme({ id, nom: p.nom })
@@ -898,9 +920,12 @@ export default function Panneau(): JSX.Element {
                 <small className="section">Encre</small>
               </>
             )}
-            <button type="button" role="menuitem" data-action="plein" onClick={() => choisir(() => window.api.pleinEcran())}>
-              {plein ? <Reduire /> : <Agrandir />}{plein ? 'Revenir à la bulle' : 'Plein écran'}
-            </button>
+            {/* Dans un navigateur (téléphone), ni bulle ni fenêtre à agrandir. */}
+            {!window.api.web && (
+              <button type="button" role="menuitem" data-action="plein" onClick={() => choisir(() => window.api.pleinEcran())}>
+                {plein ? <Reduire /> : <Agrandir />}{plein ? 'Revenir à la bulle' : 'Plein écran'}
+              </button>
+            )}
             <button type="button" role="menuitem" data-vue="outils" className={vue === 'outils' ? 'on' : ''} disabled={!projet} onClick={() => choisir(() => basculer('outils'))}>
               <Prise />Outils du projet
             </button>
@@ -981,7 +1006,7 @@ export default function Panneau(): JSX.Element {
         </footer>
       )}
       {accueil && etat && projet && <EnAttente etat={etat} projet={projet} ouvrir={ouvrirProjet} palette={() => setPalette(true)} raccourci={RACCOURCI} />}
-      {palette && etat && <Palette etat={etat} avant={plein ? null : avant} ouvrir={ouvrirProjet} fermer={() => setPalette(false)} />}
+      {palette && etat && <Palette etat={etat} avant={plein ? null : avant} ouvrir={ouvrirProjet} fermer={() => setPalette(false)} perso={perso} />}
       {bascule && etat && <Bascule etat={etat} vus={vus.current} ouvrir={ouvrirProjet} fermer={() => setBascule(false)} />}
       </div>
     </div>

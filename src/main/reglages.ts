@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { VOIX, VOIX_GEMINI, type Reglages } from '@shared/types'
 import { existe, lireSecret, poser } from './secrets'
-import { avatarActif } from './comptes'
+import { avatarActif, avatarDu } from './comptes'
 
 /**
  * Les réglages d'Encre. La clé Groq n'y est pas : elle est chiffrée dans
@@ -84,6 +84,9 @@ export function modifier(champs: Partial<Stock>): Reglages {
   writeFileSync(fichier(), JSON.stringify(stock, null, 2), 'utf-8')
   return reglages()
 }
+
+/** La voix de l'avatar d'un compte : un fil lancé à la voix répond avec la voix de son perso. */
+export const voixDu = (compte: string): string => charger().voixAvatars[avatarDu(compte).id] ?? DEFAUT.voix
 
 export const cleGroq = (): string | null => lireSecret('groq')
 export const poserCleGroq = (cle: string | null): void => poser('groq', cle)

@@ -7,7 +7,7 @@ import { join } from 'path'
 import { z } from 'zod'
 import type { Commande, Diff, Evenement, Fenetre, Humeur, Limites, Mode, Outil, PieceJointe, Projet, Reponse } from '@shared/types'
 import { cheminClaude, noterConnexion } from './claude'
-import { actif, avatarActif, compteDu, dossierDu, rapatrierSession } from './comptes'
+import { actif, avatarDu, compteDu, dossierDu, rapatrierSession } from './comptes'
 import * as fils from './fils'
 import { journal } from './journal'
 import { CATALOGUE, connecterOutil, envDuProjet, serveursDuProjet } from './outils'
@@ -268,6 +268,15 @@ const CONSIGNE_FIGMA = `(Rappel Figma : ${REGLE_FIGMA})`
  */
 const REGLE_CODE =
   'Projet de code, mode débogage automatique : après chaque modification de code, vérifie-la sans qu’on te le demande. Lance ce que le projet prévoit (typecheck, build, tests, lint : voir package.json, Makefile ou CLAUDE.md), lis les erreurs et le journal de l’app s’il y en a un, remonte à la cause, corrige et relance jusqu’à ce que ça passe. Finis par une ligne « Vérifié : » qui dit ce que tu as lancé et le résultat.'
+/**
+ * Encre tourne sur un téléphone (Termux, `process.platform` vaut `android`) :
+ * Claude doit le savoir pour écrire court et créer pour le mobile d'abord.
+ * `ENCRE_TELEPHONE=1` le simule sur ordinateur, pour essayer.
+ */
+export const SUR_TELEPHONE = (process.platform as string) === 'android' || process.env.ENCRE_TELEPHONE === '1'
+// Compiler un APK dans Termux marche mais rame et fait chauffer : GitHub le fait (choix de l'utilisateur, 11/12).
+const REGLE_TELEPHONE =
+  'Tu tournes sur le téléphone Android de l’utilisateur (dans Termux) : il te lit sur un petit écran, souvent d’une main. Réponses encore plus courtes, tableaux de trois colonnes au plus. Tout ce que tu crées pour lui (page, site, app, interface) est pensé mobile d’abord : responsive, lisible et utilisable au doigt sur un écran de téléphone, puis élargi pour l’ordinateur. Pour une app Android (APK), ne compile jamais sur le téléphone (lent, il chauffe) : mets le projet sur GitHub avec un workflow GitHub Actions qui construit l’APK, pousse, suis la construction (gh run watch), puis donne le lien de téléchargement pour l’installer. Pour montrer une page web, sers-la en local et donne l’adresse à ouvrir dans le navigateur du téléphone.'
 const MARQUES_CODE = ['package.json', '.git', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'go.mod', 'pom.xml', 'build.gradle', 'composer.json', 'Gemfile', 'Makefile', 'Package.swift']
 // Un projet ancien a parfois son code un niveau plus bas (un clone dans le dossier du projet).
 function projetDeCode(dossier: string): boolean {
@@ -298,20 +307,22 @@ function notes(projet: Projet, max = 12000): string {
 }
 
 function consigne(projet: Projet): string {
-  const a = avatarActif()
+  // Le perso du compte de ce fil : deux fils sur deux comptes parlent chacun avec le leur.
+  const a = avatarDu(compteDu(projets.compteVoulu(projet)))
   // Les notes ne servent qu'à une session neuve : une session reprise a déjà tout.
   const n = projet.session ? '' : notes(projet)
   const racine = projets.racineDe(projet)
   // Un sujet neuf repart aussi des notes du projet, en plus court : le contexte général sans tout l'historique.
   const np = projet.session || racine === projet ? '' : notes(racine, 5000)
   return [
-    `Tu es ${a.nom}, ${ESPECES[a.espece]} d’Encre : une bulle qui flotte sur le bureau de l’utilisateur et ouvre ce chat. Si on te demande ton nom, c’est ${a.nom}. Ton ton est ${a.ton}.`,
+    `Tu es ${a.nom}, ${ESPECES[a.espece]} d’Encre : ${SUR_TELEPHONE ? 'l’assistant installé sur son téléphone' : 'une bulle qui flotte sur le bureau de l’utilisateur et ouvre ce chat'}. Si on te demande ton nom, c’est ${a.nom}. Ton ton est ${a.ton}.`,
     'Réponds en français, court et concret. Avant chaque étape, une phrase courte qui dit ce que tu fais.',
     // Le fil rend le Markdown (titres, tableaux, cases, citations, images) : les réponses en texte brut faisaient « pas quali » (10/11).
     'Mets en forme quand ça aide à lire : un titre court pour une réponse longue, un tableau pour comparer, une liste de cases (- [ ] / - [x]) pour un plan ou des étapes à suivre, du gras pour l’essentiel, une citation (>) pour un extrait. Quand tu trouves des images (recherche, capture, fichier), montre-les avec ![description](adresse ou chemin du fichier) plutôt que de donner le lien seul. Une réponse simple reste un paragraphe.',
     // Notion « pas connecté » finissait en « ouvre un terminal et tape claude mcp » (12/11) : Encre sait le faire.
     'Si un outil externe (Notion, Linear, Jira, un serveur MCP) manque ou demande une connexion, n’envoie jamais l’utilisateur vers un terminal ni vers /mcp : appelle connecter_outil, qui ouvre la connexion pour lui.',
     REGLE_FIGMA,
+    ...(SUR_TELEPHONE ? [REGLE_TELEPHONE] : []),
     ...(projet.libre || !projetDeCode(projet.dossier) ? [] : [REGLE_CODE]),
     'À la fin, dis ce que tu as changé en une à trois phrases. Pas de tiret cadratin au milieu d’une phrase.',
     // Les suggestions de réponse : Encre retire cette ligne du texte et de la voix et en fait des boutons.
@@ -402,9 +413,9 @@ function contenu(texte: string, pieces: PieceJointe[]): SDKUserMessage['message'
   ]
 }
 
-/** Le compte de ce projet (porté par sa racine), et sa session posée là où ce compte la cherche. */
+/** Le compte de ce fil (le sien, sinon celui de son projet), et sa session posée là où ce compte la cherche. */
 function compteDe(projet: Projet): string {
-  const c = compteDu(projets.racineDe(projet).compte)
+  const c = compteDu(projets.compteVoulu(projet))
   if (projet.session) rapatrierSession(c, projet.session)
   return c
 }
@@ -955,16 +966,17 @@ export function lireLimites(projet: Projet): Promise<Limites | null> {
     async function* silence(): AsyncGenerator<SDKUserMessage> {
       await new Promise((r) => abort.signal.addEventListener('abort', r))
     }
-    const q = query({
-      prompt: silence(),
-      options: {
-        cwd: projet.dossier,
-        abortController: abort,
-        pathToClaudeCodeExecutable: cheminClaude() ?? undefined,
-        env: envPropre()
-      }
-    })
     try {
+      // Dans le try : sans Claude Code trouvé, `query` lève tout de suite, et ce rejet non rattrapé arrêtait le serveur du téléphone.
+      const q = query({
+        prompt: silence(),
+        options: {
+          cwd: projet.dossier,
+          abortController: abort,
+          pathToClaudeCodeExecutable: cheminClaude() ?? undefined,
+          env: envPropre()
+        }
+      })
       const u = await Promise.race([
         q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
         new Promise<never>((_, non) => setTimeout(() => non(new Error('délai dépassé')), 20000))

@@ -7,7 +7,7 @@ import * as agent from './agent'
 import * as comptes from './comptes'
 import { etatClaude, noterConnexion, reprendrePathDuShell } from './claude'
 import {
-  aTous, basculerPanneau, basculerPlein, cacherPanneau, creerBulle, fermerPanneau, creerPanneau, deplacerBulle, laBulle, lePanneau, menuBulle, ouvrirPanneau, rangerBulle, suivreEcrans
+  aTous, basculerPanneau, basculerPlein, cacherPanneau, compteDeMini, creerBulle, fermerPanneau, creerPanneau, deplacerBulle, laBulle, lePanneau, lesMinis, menuBulle, ouvrirPanneau, poserMinis, rangerBulle, suivreEcrans
 } from './fenetres'
 import * as fils from './fils'
 import { journal } from './journal'
@@ -92,17 +92,58 @@ function changerHumeur(h: Humeur): void {
 }
 
 /**
- * Plusieurs projets peuvent travailler à la fois : chacun a son humeur, la
- * bulle montre la plus pressante (une autorisation attendue d'abord).
+ * Plusieurs projets peuvent travailler à la fois, sur plusieurs comptes (donc
+ * plusieurs persos). Chaque perso a sa bulle : la grande pour le compte du fil
+ * ouvert, une mini-bulle au-dessus pour chaque autre perso au travail. Chacune
+ * montre l'humeur la plus pressante de SES fils (une autorisation d'abord).
  */
 const humeurs = new Map<string, Humeur>()
 const RANG: Partial<Record<Humeur, number>> = { accord: 3, bosse: 2, reflechit: 1, note: 0.5 }
+/** Le compte (donc le perso) d'un fil. */
+function compteDeFil(id: string): string {
+  const p = projets.trouver(id)
+  return comptes.compteDu(p ? projets.compteVoulu(p) : undefined)
+}
+/** Les fils au travail de ce compte, le plus pressant d'abord. */
+function filsDuCompte(compte: string): string[] {
+  return [...humeurs].filter(([id]) => compteDeFil(id) === compte).sort((a, b) => (RANG[b[1]] ?? 0) - (RANG[a[1]] ?? 0)).map(([id]) => id)
+}
+const humeurDuCompte = (compte: string): Humeur | null => humeurs.get(filsDuCompte(compte)[0] ?? '') ?? null
+/** Un perso qui vient de finir garde sa mini-bulle 6 s (« fini »), le temps qu'on le voie, puis elle part. */
+const finis = new Map<string, { projet: string; jusqua: number }>()
+let minuteurMinis: NodeJS.Timeout | null = null
+function majMinis(): void {
+  const actif = comptes.actif()
+  const voulus = new Set([...humeurs.keys()].map(compteDeFil))
+  for (const [c, f] of finis) if (f.jusqua > Date.now()) voulus.add(c); else finis.delete(c)
+  voulus.delete(actif)
+  poserMinis([...voulus].map((c) => ({
+    compte: c,
+    espece: comptes.avatarDu(c).espece,
+    humeur: humeurDuCompte(c) ?? 'fini',
+    fils: filsDuCompte(c).length
+  })))
+  if (minuteurMinis) clearTimeout(minuteurMinis)
+  const prochain = Math.min(...[...finis.values()].map((f) => f.jusqua))
+  if (Number.isFinite(prochain)) minuteurMinis = setTimeout(majMinis, prochain - Date.now() + 50)
+}
 function humeurDe(projet: string, h: Humeur): void {
   if (RANG[h]) humeurs.set(projet, h)
   else humeurs.delete(projet)
-  const vives = [...humeurs.values()].sort((a, b) => (RANG[b] ?? 0) - (RANG[a] ?? 0))
-  changerHumeur(vives[0] ?? h)
+  const compte = compteDeFil(projet)
+  if (h === 'fini') finis.set(compte, { projet, jusqua: Date.now() + 6000 })
+  else if (RANG[h]) finis.delete(compte)
+  // La grande bulle ne bouge que pour son perso : le geste d'un autre compte va à sa mini-bulle.
+  // Un fil qui repasse au repos n'efface pas le « fini » qu'un autre fil du même perso vient de montrer.
+  const vive = humeurDuCompte(compte)
+  if (compte === comptes.actif() && !(!vive && h === 'repos' && humeur === 'fini')) changerHumeur(vive ?? h)
+  majMinis()
   publierEtat()
+}
+/** Le compte affiché a changé : la grande bulle reprend l'humeur de son perso, les mini-bulles se redistribuent. */
+function redistribuerHumeurs(): void {
+  changerHumeur(humeurDuCompte(comptes.actif()) ?? 'repos')
+  majMinis()
 }
 
 function etat(): Etat {
@@ -185,6 +226,25 @@ const suivants = new Map<string, { texte: string; pieces: PieceJointe[] }[]>()
 const vocaux = new Set<string>()
 
 /** Bascule sur ce compte (limites, avatar, voix suivent). Faux si rien à changer. */
+/**
+ * Clic sur la mini-bulle d'un perso : un seul fil au travail (ou qui vient de
+ * finir) → on y va ; plusieurs → la palette s'ouvre sur « <Perso> travaille sur ».
+ */
+function clicMini(compte: string): void {
+  const ids = filsDuCompte(compte)
+  if (ids.length > 1) {
+    ouvrirPanneau()
+    lePanneau()?.webContents.send('palette-fils', comptes.avatarDu(compte).nom, ids)
+    return
+  }
+  const id = ids[0] ?? finis.get(compte)?.projet
+  if (!id) return void ouvrirPanneau()
+  ouvrirProjet(id)
+  publierEtat()
+  lePanneau()?.webContents.send('fil-change', id)
+  ouvrirPanneau()
+}
+
 function passerSur(id: string): boolean {
   if (id === comptes.actif() || !comptes.choisir(id)) return false
   noterConnexion(true)
@@ -192,15 +252,16 @@ function passerSur(id: string): boolean {
   publierEtat()
   // L'autre compte a peut-être un autre avatar : la bulle le relit au chargement.
   laBulle()?.webContents.reload()
+  redistribuerHumeurs()
   const p = projets.actif()
   if (p && comptes.comptes().find((c) => c.actif)?.connecte) void agent.lireLimites(p).then(publierEtat)
   return true
 }
-/** Ouvre un projet : son compte revient avec lui (son fil y garde son cache). Un compte retiré est ignoré. */
+/** Ouvre un fil : son compte (son perso) revient avec lui (son fil y garde son cache). Un compte retiré est ignoré. */
 function ouvrirProjet(id: string): void {
   projets.choisir(id)
   const p = projets.trouver(id)
-  const compte = p && projets.racineDe(p).compte
+  const compte = p && projets.compteVoulu(p)
   if (compte && comptes.compteDu(compte) === compte) passerSur(compte)
 }
 
@@ -228,7 +289,10 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
   }
   if (!relance) diffuser(p.id, moi())
   if (voix) vocaux.add(p.id)
-  const r = reglages.reglages()
+  // Le perso de ce fil est fixé au premier message : sinon il suivait le dernier compte utilisé
+  // ailleurs, et un sujet lancé avec Tako repartait avec Momo.
+  if (!p.libre && !p.compte) projets.modifier(p.id, { compte: comptes.compteDu(projets.compteVoulu(p)) })
+  const compteDuTour = comptes.compteDu(projets.compteVoulu(projets.trouver(p.id) ?? p))
   const audio = (mp3: Buffer): void => lePanneau()?.webContents.send('audio', mp3.toString('base64'))
   // En mode Parler, un silence de plusieurs secondes sonne comme une panne :
   // une courte phrase d'attente (« Je regarde. ») le comble, comme dans Iris.
@@ -268,7 +332,7 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
         audio,
         limites: publierEtat
       },
-      { pieces, voix: voix ? r.voix : undefined }
+      { pieces, voix: voix ? reglages.voixDu(compteDuTour) : undefined }
     )
     .then(() => {
       if (attente) clearTimeout(attente)
@@ -302,11 +366,10 @@ function envoyer(texte: string, pieces: PieceJointe[], voix: boolean, relance?: 
       // Une seule bascule par message (`essai`), sinon deux comptes à sec se renverraient la balle.
       const message = relance ?? citer(cites, texte)
       if (!essai && (bute === agent.LIMITE || bute === agent.INTROUVABLE)) {
-        const racine = projets.racineDe(p)
-        const avant = comptes.compteDu(racine.compte)
+        const avant = comptes.compteDu(projets.compteVoulu(p))
         const autre = bute === agent.LIMITE ? comptes.comptes().find((c) => c.connecte && c.id !== avant) : null
         if (autre) {
-          if (!p.libre) projets.modifier(racine.id, { compte: autre.id })
+          if (!p.libre) projets.modifier(p.id, { compte: autre.id })
           if (projets.actifId() === p.id) passerSur(autre.id)
           diffuser(p.id, { type: 'info', texte: `Limite atteinte : je continue sur le compte ${autre.nom}` })
         }
@@ -664,11 +727,12 @@ function brancher(): void {
   // Comptes Claude. Changer de compte ne coupe pas les tours en cours : ils
   // finissent sur l'ancien, les suivants partent sur le nouveau.
   ipcMain.on('installer-maj', () => void updates.installer())
-  // Le compte choisi devient celui du projet ouvert : on le retrouve en y revenant.
+  // Le compte choisi devient celui du fil ouvert (projet ou sujet) : on le retrouve en y revenant,
+  // et les autres sujets gardent le leur (Momo sur l'un, Tako sur l'autre).
   ipcMain.on('compte-choisir', (_e, id: string) => {
-    if (!passerSur(id)) return
     const p = projets.actif()
-    if (p && !p.libre) projets.modifier(projets.racineDe(p).id, { compte: id })
+    if (p && !p.libre) projets.modifier(p.id, { compte: id })
+    passerSur(id)
     publierEtat()
   })
   // Ajouter puis connecter : la fenêtre de connexion s'ouvre, la réponse dit si ça a marché.
@@ -690,6 +754,7 @@ function brancher(): void {
     comptes.choisirAvatar(id, avatar)
     publierEtat()
     if (comptes.actif() === id) laBulle()?.webContents.reload()
+    majMinis()
   })
   ipcMain.on('compte-retirer', (_e, id: string) => {
     const etaitActif = comptes.actif() === id
@@ -703,11 +768,17 @@ function brancher(): void {
   ipcMain.on('plein-ecran', () => basculerPlein())
 
   // Bulle : clic = panneau, glisser = déplacer, clic droit = menu.
-  ipcMain.on('bulle-clic', () => basculerPanneau())
+  // Mini-bulle : clic = aller au fil de ce perso, ou choisir parmi les siens s'il en a plusieurs.
+  ipcMain.on('bulle-clic', (e) => {
+    const compte = compteDeMini(e.sender)
+    if (compte) clicMini(compte)
+    else basculerPanneau()
+  })
   ipcMain.on('bulle-deplacer', (_e, dx: number, dy: number) => deplacerBulle(dx, dy))
   ipcMain.on('bulle-lacher', () => rangerBulle())
-  ipcMain.on('bulle-menu', () => {
-    const b = laBulle()
+  ipcMain.on('bulle-menu', (e) => {
+    // Le menu s'ouvre sur la bulle cliquée, grande ou mini.
+    const b = BrowserWindow.fromWebContents(e.sender) ?? laBulle()
     if (!b) return
     menuBulle(true)
     Menu.buildFromTemplate([
@@ -842,6 +913,68 @@ async function verifier(dossier: string): Promise<void> {
   }
   const p = projets.ajouter(dossier)
   projets.modifier(p.id, { mode: (process.env.ENCRE_VERIF_MODE as Mode) || 'demander', session: null })
+  // ENCRE_VERIF_MINIS=1 : deux persos au travail. Un compte factice (Momo) sur deux sujets, Tako sur un
+  // troisième : la grande bulle garde Tako, Momo passe en mini-bulle « 2 » ; clic dessus = palette sur
+  // ses deux sujets ; ouvrir l'un d'eux fait passer Momo en grand et Tako en mini.
+  if (process.env.ENCRE_VERIF_MINIS) {
+    const { mkdirSync } = await import('fs')
+    const momo = comptes.ajouter('Essai')
+    const dos = comptes.dossierDu(momo)!
+    mkdirSync(dos, { recursive: true })
+    writeFileSync(join(dos, '.credentials.json'), '{}')
+    comptes.choisirAvatar(momo, 'momo')
+    comptes.choisirAvatar(comptes.PRINCIPAL, 'tako')
+    const a = projets.creerSujet(p.id, 'Refonte accueil')!
+    const b = projets.creerSujet(p.id, 'Ticket 142')!
+    const c = projets.creerSujet(p.id, 'Page tarifs')!
+    projets.modifier(a.id, { compte: comptes.PRINCIPAL })
+    projets.modifier(b.id, { compte: momo })
+    projets.modifier(c.id, { compte: momo })
+    ouvrirProjet(a.id)
+    humeurDe(a.id, 'reflechit')
+    humeurDe(b.id, 'bosse')
+    humeurDe(c.id, 'accord')
+    publierEtat()
+    cacherPanneau()
+    // capturePage échoue parfois (UnknownVizError) : on réessaie, et le compte factice est retiré quoi qu'il arrive
+    // (ses dossiers sont des jonctions vers le vrai ~/.claude, à ne jamais laisser traîner).
+    const photo = async (f: BrowserWindow, fichier: string): Promise<void> => {
+      for (let i = 0; i < 6; i++) {
+        try { writeFileSync(join(sortie, fichier), (await f.webContents.capturePage()).toPNG()); return } catch { await attendre(500) }
+      }
+      journal(`verif minis : ${fichier} non capturée`)
+    }
+    try {
+      const etapes = async (nom: string): Promise<void> => {
+        await attendre(3500)
+        const bulle = laBulle()!
+        journal(`verif minis ${nom} : actif ${comptes.actif()}, bulle ${JSON.stringify(bulle.getBounds())}, minis ${lesMinis().map((m) => `${m.webContents.getURL().split('?')[1]} ${JSON.stringify(m.getBounds())}`).join(' | ')}`)
+        for (let i = 0; i < 5; i++) { try { await bulle.webContents.capturePage(); break } catch { await attendre(500) } }
+        await attendre(800)
+        await photo(bulle, `${nom}-bulle.png`)
+        let i = 0
+        for (const m of lesMinis()) await photo(m, `${nom}-mini${i++}.png`)
+      }
+      await etapes('m1')
+      clicMini(momo)
+      await attendre(1500)
+      await capturer('m2-palette')
+      await js(`document.querySelector('.perso-fils [data-fil="Ticket 142"]')?.click()`)
+      await attendre(1500)
+      await capturer('m3-ticket')
+      cacherPanneau()
+      await etapes('m3')
+      humeurDe(b.id, 'fini')
+      humeurDe(c.id, 'repos')
+      humeurDe(a.id, 'fini')
+      await etapes('m4-fini')
+      await attendre(7000)
+      journal(`verif minis après 6 s : ${lesMinis().length} mini-bulle(s)`)
+    } finally {
+      comptes.retirer(momo)
+    }
+    return app.quit()
+  }
   // ENCRE_VERIF_MD=<fichier .md> : une réponse d'exemple dans le fil, capturée
   // en panneau puis en plein écran (rendu des titres, cases, tableaux, images).
   if (process.env.ENCRE_VERIF_MD) {

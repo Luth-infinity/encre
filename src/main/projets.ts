@@ -100,6 +100,8 @@ export function creer(nom: string, contexte: string): Projet {
 
 /** Le projet d'un sujet (ou le projet lui-même) : c'est lui qui porte les outils et les jetons. */
 export const racineDe = (p: Projet): Projet => (p.parent ? trouver(p.parent) ?? p : p)
+/** Le compte voulu pour ce fil : le sien, sinon celui de son projet (à passer par `comptes.compteDu`). */
+export const compteVoulu = (p: Projet): string | undefined => p.compte ?? racineDe(p).compte
 export const sujetsDe = (id: string): Projet[] => stock.projets.filter((p) => p.parent === id)
 
 /** Un sujet neuf dans un projet : même dossier, même couleur, même mode, conversation à part. */
