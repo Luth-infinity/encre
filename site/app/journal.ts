@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.6',
+    date: '2026-12-20',
+    titre: 'Des compagnons ASCII plus expressifs',
+    texte: 'En style ASCII, Tako, Nori et Momo sont dessinés plus finement, et leurs gestes se lisent du premier coup d’œil.',
+    points: [
+      'Traits plus fins dans la bulle et dans les petits formats : bras, yeux et contours sont plus nets.',
+      'Des signes de BD selon l’humeur : un « ! » quand ils attendent ton accord, des étincelles quand c’est fini, des traits d’impact quand ils tapent.',
+      'Nori se gratte le haut de la tête quand elle réfléchit, comme en argile.',
+      'Un compagnon caché ou hors de l’écran ne consomme plus rien.'
+    ]
+  },
+  {
     version: '0.8.5',
     date: '2026-12-20',
     titre: 'Un style terminal',
