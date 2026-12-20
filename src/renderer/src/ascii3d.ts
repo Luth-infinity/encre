@@ -78,7 +78,7 @@ const clavier = (c: V3, s: number): Solide => ({ m: 'clavier', c, r: 0.9 * s, sd
 const carnet = (c: V3, s: number): Solide => ({ m: 'carnet', c, r: 0.7 * s, sdf: (p) => boite(p, c, V(0.4 * s, 0.03 * s, 0.26 * s)) })
 const crayon = (a: V3, b: V3, s: number): Solide => ({ m: 'crayon', c: mixV(a, b, 0.5), r: 0.4, sdf: (p) => bras(p, a, mixV(a, b, s), 0.035, 0.035) })
 
-interface Acc { k: 'ondes' | 'question' | 'clavier' | 'carnet' | 'crayon'; at?: V3; de?: V3; a?: V3; sens?: number }
+interface Acc { k: 'ondes' | 'question' | 'clavier' | 'carnet' | 'crayon' | 'exclam' | 'etoile' | 'tape'; at?: V3; de?: V3; a?: V3; sens?: number; ph?: number }
 /** Les membres remplacés par un geste (index → points) ; `acc` : ses accessoires. */
 interface Geste { [i: number]: V3[]; acc?: Acc[] }
 interface Pose { t: number; yaw: number; pitch: number; roll: number; dy: number; regardX: number; regardY: number; cligne: number; joie: number; fermes?: number }
@@ -173,8 +173,13 @@ const NORI: Perso = {
   gestes: {
     ecoute: () => ({ 0: [V(0.46, 0.12, 0.19), V(0.7, -0.18, 0.3), V(1.0, -0.2, 0.3), V(1.18, 0.0, 0.26), V(1.2, 0.22, 0.24), V(1.12, 0.3, 0.26), V(1.06, 0.22, 0.28)],
       acc: [{ k: 'ondes', at: V(1.02, 0.42, 0.2), sens: 1 }] }),
-    reflechit: (t) => ({ 0: [V(0.46, 0.12, 0.19), V(0.72, -0.24, 0.3), V(1.02, -0.32, 0.3), V(1.22, -0.12, 0.26), V(1.3, 0.18, 0.22), V(1.24, 0.44 + Math.sin(t * 2) * 0.03, 0.2), V(1.12, 0.5, 0.22)],
-      acc: [{ k: 'question', at: V(-1.0, 1.0, 0) }] }),
+    // Comme l'argile : le bras remonte le long de la cloche et le bout gratte le haut, par salves.
+    // (Arrêté à mi-hauteur, il finissait dans le vide et se lisait comme un bras coupé.)
+    reflechit: (t) => {
+      const g = Math.sin(t * 18) * clamp((Math.sin(t * 1.4) - 0.2) * 3, 0, 1)
+      return { 0: [V(0.46, 0.12, 0.19), V(0.78, -0.22, 0.3), V(1.12, -0.18, 0.28), V(1.3, 0.18, 0.22), V(1.2, 0.64, 0.2), V(0.96, 0.98, 0.2), V(0.64 + g * 0.06, 1.1 - g * 0.03, 0.2)],
+        acc: [{ k: 'question', at: V(-1.0, 1.0, 0) }] }
+    },
     bosse: (t) => {
       const f = (ph: number): number => Math.max(0, Math.sin(t * 12 + ph)) * 0.06
       const d = [V(0.19, 0.12, 0.46), V(0.24, -0.08, 0.58), V(0.28, -0.26, 0.7), V(0.28, -0.38, 0.8), V(0.25, -0.44 + f(0), 0.84), V(0.22, -0.46 + f(0), 0.82), V(0.2, -0.47 + f(0), 0.8)]
@@ -250,6 +255,24 @@ const MOMO: Perso = {
 }
 
 const PERSOS: Record<Espece, Perso> = { poulpe: TAKO, meduse: NORI, axolotl: MOMO }
+
+/**
+ * Les signes de BD par humeur, communs aux trois persos (retour du 20/12 : « on ne comprend pas
+ * encore trop bien »). Un geste de quelques cases ne se lit pas en petit ; un « ! » ou des étincelles, si.
+ * accord : « ! » au-dessus de la tête · fini : étincelles · bosse : traits d'impact sous les doigts.
+ */
+function avecMarques(P: Perso, h: Humeur, g: Geste): Geste {
+  const haut = P.tete.c[1] + P.tete.r[1]
+  let m: Acc[] = []
+  // Près de la tête, sans la dépasser de trop : le perso du coin touche le haut et la droite du panneau.
+  if (h === 'accord') m = [{ k: 'exclam', at: V(0.74, haut - 0.06, 0) }]
+  else if (h === 'fini') m = [{ k: 'etoile', at: V(-0.98, haut - 0.3, 0), ph: 0 }, { k: 'etoile', at: V(0.8, haut - 0.42, 0), ph: 1 }, { k: 'etoile', at: V(0.5, haut + 0.04, 0), ph: 2 }]
+  else if (h === 'bosse') {
+    const c = g.acc?.find((x) => x.k === 'clavier')?.at
+    if (c) m = [{ k: 'tape', at: V(c[0] + 0.26, c[1] + 0.32, c[2]), ph: 0 }, { k: 'tape', at: V(c[0] - 0.26, c[1] + 0.32, c[2]), ph: 1 }]
+  }
+  return m.length ? { ...g, acc: [...(g.acc ?? []), ...m] } : g
+}
 
 /* ---------- humeurs : le corps, les yeux ---------- */
 const YEUX_FERMES: Partial<Record<Humeur, 1>> = { ecoute: 1, bosse: 1, accord: 1 }
@@ -351,6 +374,7 @@ function visage(P: Perso, q: V3, a: Pose): string | null {
 /** La police des glyphes (Cascadia Mono, OFL), déclarée dans styles.css. */
 export const POLICE_ASCII = '"Encre Mono"'
 const RAMPE = ['░', '▒', '▓', '█']
+const QUARTS = ['▘', '▝', '▖', '▗']
 const atlas = new Map<string, HTMLCanvasElement>()
 let caseGlyphe: { x0: number; y0: number; w: number; h: number } | null = null
 function glyphe(g: string, couleur: string, w: number, h: number): HTMLCanvasElement {
@@ -392,6 +416,13 @@ const ACCESSOIRES: Record<string, [string, string, string]> = {
 
 /* ---------- petites images posées par-dessus (en demi-cases) ---------- */
 const QUESTION = ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..']
+const EXCLAM = ['##', '##', '##', '##', '##', '..', '##']
+const ETOILE_G = ['..#..', '..#..', '##.##', '..#..', '..#..']
+const ETOILE_P = ['.#.', '#.#', '.#.']
+// « \ | / » : trois traits qui partent du doigt qui frappe.
+const TAPE = ['#..#..#', '.#.#.#.']
+/** Couleurs d'humeur des signes (celles de l'anneau), plus sombres sur papier pour rester lisibles. */
+const SIGNES = { accord: ['#FFC933', '#B77F00'], fini: ['#3DDC84', '#138A4A'], bosse: ['#FF9A3C', '#C9600A'] }
 
 const LUMIERE = norm(V(-0.42, 0.55, 0.75))
 const TETRA: V3[] = [[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]]
@@ -421,8 +452,8 @@ export class RenduAscii {
     const a = melanger(pose(A, t), pose(H, t), g)
     a.pitch += 0.22 // vus un peu d'en haut, comme les rendus en argile
     a.fermes = (g > 0.5 ? YEUX_FERMES[H] : YEUX_FERMES[A]) ? 1 : 0
-    const gA: Geste = P.gestes[A]?.(t) ?? {}
-    const gN: Geste = P.gestes[H]?.(t) ?? {}
+    const gA: Geste = avecMarques(P, A, P.gestes[A]?.(t) ?? {})
+    const gN: Geste = avecMarques(P, H, P.gestes[H]?.(t) ?? {})
     const membres: Membre[] = []
     P.repos(t).forEach((pts, i) => {
       if (!pts) return
@@ -441,7 +472,8 @@ export class RenduAscii {
       if (!liste || (A === H && liste === gA.acc)) continue
       for (const x of liste) {
         const at = (x.at ?? x.de)!
-        if (t - debut < 0.5 && t - debut > 0) poufs.push({ at, u: (t - debut) / 0.5 })
+        // Les traits d'impact vont et viennent avec les doigts : pas de pouf pour eux.
+        if (t - debut < 0.5 && t - debut > 0 && x.k !== 'tape') poufs.push({ at, u: (t - debut) / 0.5 })
         if (s < 0.04) continue
         if (x.k === 'clavier') acc.push(clavier(at, s))
         else if (x.k === 'carnet') acc.push(carnet(at, s))
@@ -542,8 +574,36 @@ export class RenduAscii {
     }
     const poser = (g: string, col: string, i: number, j: number): void => ctx.drawImage(glyphe(g, col, cw, ch), ox + i * cw, oy + j * ch)
     const cl = (s: Echantillon): string => s.m + (s.zone || '') + (s.bord ? 'b' : '')
+    const cle = (s: Echantillon | null): string => (s ? s.m + (s.zone || '') : '_')
+    // Petite grille (bulle, coin du petit panneau) : sur une case de bord, quatre échantillons et des
+    // quarts de bloc ▘▝▖▗. Un bras fin ou un œil gagnent le double de finesse en largeur, et l'intérieur
+    // garde sa trame ░▒▓█. Une grande grille est assez fine : on n'y paie pas ces échantillons.
+    const fine = C <= 46
     for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
-      const h = E[2 * j * C + i], b = E[(2 * j + 1) * C + i]
+      let h = E[2 * j * C + i], b = E[(2 * j + 1) * C + i]
+      if (fine) {
+        const hl = i > 0 ? E[2 * j * C + i - 1] : null, hr = i < C - 1 ? E[2 * j * C + i + 1] : null
+        const bl = i > 0 ? E[(2 * j + 1) * C + i - 1] : null, br = i < C - 1 ? E[(2 * j + 1) * C + i + 1] : null
+        const kh = cle(h), kb = cle(b)
+        if ((h || b || hl || hr || bl || br) && (kh !== kb || kh !== cle(hl) || kh !== cle(hr) || kb !== cle(bl) || kb !== cle(br))) {
+          const xs = [(i + 0.25 - C / 2) * pas, (i + 0.75 - C / 2) * pas]
+          const ys = [cadre.y - (2 * j + 0.5 - R) * pas, cadre.y - (2 * j + 1.5 - R) * pas]
+          const q = [0, 1, 2, 3].map((n) => {
+            const s = this.echantillon(S, xs[n & 1], ys[n >> 1]), p = n < 2 ? h : b
+            // Même matière que l'échantillon central : on garde sa lumière et son trait d'ombre.
+            return s && p && cle(s) === cle(p) ? p : s
+          })
+          if (cle(q[0]) !== cle(q[1]) || cle(q[2]) !== cle(q[3])) {
+            for (let n = 0; n < 4; n++) {
+              const s = q[n]; if (!s) continue
+              const c = this.couleur(s, s.lum, clair)
+              if (c) poser(QUARTS[n], c, i, j)
+            }
+            continue
+          }
+          h = q[0]; b = q[2]
+        }
+      }
       if (!h && !b) continue
       if (h && b && cl(h) === cl(b) && !h.zone) {
         // Même matière en haut et en bas : un caractère de la rampe, choisi par la lumière.
@@ -563,8 +623,25 @@ export class RenduAscii {
     const mettre = (hx: number, hy: number, col: string): void => { if (hx >= 0 && hx < C && hy >= 0 && hy < R * 2) px.set(hy * C + hx, col) }
     const versCase = (p: V3): [number, number] => { const w = versMonde(p, S.a, true); return [w[0] / pas + C / 2, (cadre.y - w[1]) / pas + R] }
     const ech = Math.max(1, Math.round(C / 26))
+    // Un signe posé sur le corps s'y perdait : il a un liseré de la couleur du fond, comme un contour de BD.
+    const fond = vue === 'bulle' || !clair ? '#0B0B0E' : '#EDEEF0'
+    const motif = (m: string[], cx: number, cy: number, e: number, col: string): void => {
+      const pts: [number, number][] = []
+      m.forEach((l, y) => [...l].forEach((c, x) => {
+        if (c !== '#') return
+        for (let u = 0; u < e; u++) for (let v = 0; v < e; v++) pts.push([Math.round(cx + (x - (l.length - 1) / 2) * e + u), Math.round(cy + (y - (m.length - 1) / 2) * e + v)])
+      }))
+      const dans = new Set(pts.map(([x, y]) => y * C + x))
+      for (const [x, y] of pts) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const k = (y + dy) * C + x + dx
+        if (!dans.has(k) && !px.has(k)) mettre(x + dx, y + dy, fond)
+      }
+      for (const [x, y] of pts) mettre(x, y, col)
+    }
     for (const A of S.plats) {
-      let [cx, cy] = versCase(A.at!)
+      // « ! » et étincelles restent droits pendant la pirouette de « fini » : on ne les tourne pas avec le corps.
+      const droit = A.k === 'exclam' || A.k === 'etoile'
+      let [cx, cy] = droit ? [A.at![0] / pas + C / 2, (cadre.y - A.at![1]) / pas + R] : versCase(A.at!)
       // Dans la bulle, le rond coupe les coins : le « ? » et les ondes sont ramenés dans le disque.
       if (vue === 'bulle') {
         // Une demi-case est aussi haute qu'une case est large : les distances se comparent telles quelles.
@@ -574,10 +651,17 @@ export class RenduAscii {
       if (A.k === 'question') {
         const col = clair ? '#E2468F' : '#FF8DB8'
         const e = Math.max(1, Math.round(ech * A.s)), flot = Math.sin(t * 2.4) * ech
-        QUESTION.forEach((l, y) => [...l].forEach((c, x) => {
-          if (c !== '#') return
-          for (let u = 0; u < e; u++) for (let v = 0; v < e; v++) mettre(Math.round(cx + (x - 2.5) * e + u), Math.round(cy + flot + (y - 3.5) * e + v), col)
-        }))
+        motif(QUESTION, cx, cy + flot, e, col)
+      } else if (A.k === 'exclam') {
+        const e = Math.max(1, Math.round(ech * A.s)), saut = -Math.abs(Math.sin(t * 4)) * ech * 1.5
+        motif(EXCLAM, cx, cy + saut, e, SIGNES.accord[clair ? 1 : 0])
+      } else if (A.k === 'etoile') {
+        // Chaque étincelle scintille à son tour : grande, petite, éteinte.
+        const u = (t * 1.5 + (A.ph ?? 0) / 3) % 1
+        if (u < 0.85) motif(u < 0.45 ? ETOILE_G : ETOILE_P, cx, cy, Math.max(1, Math.round(ech * A.s)), SIGNES.fini[clair ? 1 : 0])
+      } else if (A.k === 'tape') {
+        // Le doigt est posé quand le sinus du geste est au plus bas (voir bosse) : c'est l'impact.
+        if (Math.sin(t * 12 + (A.ph ?? 0) * Math.PI) < -0.45) motif(TAPE, cx, cy, Math.max(1, Math.round(ech * A.s * 0.8)), SIGNES.bosse[clair ? 1 : 0])
       } else if (A.k === 'ondes') {
         const col = clair ? '#2F86F0' : '#6DB3FF'
         const ph = (t * 1.2) % 1
@@ -619,7 +703,7 @@ export function portraitAscii(e: Espece): string {
   const T = 160, cv = Object.assign(document.createElement('canvas'), { width: T, height: T })
   const c = cv.getContext('2d')!
   c.beginPath(); c.arc(T / 2, T / 2, T / 2, 0, Math.PI * 2); c.fillStyle = '#0B0C0E'; c.fill(); c.clip()
-  new RenduAscii(e).dessiner(c, 0, 0, T, 16, 0.4, 'portrait', 'sombre')
+  new RenduAscii(e).dessiner(c, 0, 0, T, 20, 0.4, 'portrait', 'sombre')
   u = cv.toDataURL('image/png')
   portraits.set(e, u)
   return u
@@ -649,13 +733,17 @@ export function creerAscii(cv: HTMLCanvasElement, pose: PoseApp, depart: Humeur,
     c = cv.getContext('2d')!
   }
   const obs = new ResizeObserver(taille); obs.observe(cv); taille()
+  // Un perso hors de l'écran (fil qui défile, page repliée) ne coûte rien : chaque image se calcule case par case.
+  let visible = true
+  const vu = new IntersectionObserver((e) => { visible = e[e.length - 1].isIntersecting })
+  vu.observe(cv)
 
   let raf = 0, dernier = 0
   const debut = performance.now()
   const ressort = (u: number): number => (u >= 1 ? 1 : 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2))
   const image = (now: number): void => {
     raf = requestAnimationFrame(image)
-    if (!w || !h) return
+    if (!w || !h || !visible || document.hidden) return
     // 24 images par seconde suffisent à un dessin en caractères (et ménagent le processeur).
     if (now - dernier < 1000 / 24) return
     dernier = now
@@ -669,7 +757,7 @@ export function creerAscii(cv: HTMLCanvasElement, pose: PoseApp, depart: Humeur,
       c.save(); c.beginPath(); c.arc(W / 2, H / 2, R, 0, Math.PI * 2); c.clip()
       c.fillStyle = '#0B0C0E'; c.fill()
       const L = Math.round(R * 2)
-      rendu.dessiner(c, W / 2 - L / 2, H / 2 - L / 2, L, pose === 'debord' ? 26 : 22, t, 'bulle', 'sombre')
+      rendu.dessiner(c, W / 2 - L / 2, H / 2 - L / 2, L, pose === 'debord' ? 30 : 28, t, 'bulle', 'sombre')
       c.restore()
       return
     }
@@ -679,7 +767,7 @@ export function creerAscii(cv: HTMLCanvasElement, pose: PoseApp, depart: Humeur,
       const P = PERSOS[espece] ?? TAKO
       const k = (H + 6 * d) / (P.tete.r[1] * 2 + 0.1), demi = P.gros.demi * 1.35
       const L = demi * 2 * k, cy = (P.tete.c[1] + P.tete.r[1] + 0.05 - P.gros.y) * k + Math.sin(t * 1.2) * 3 * d
-      rendu.dessiner(c, W / 2 - L / 2, cy - L / 2, L, Math.max(24, Math.round(L / (7 * d))), t, 'gros', theme)
+      rendu.dessiner(c, W / 2 - L / 2, cy - L / 2, L, Math.max(28, Math.round(L / (6 * d))), t, 'gros', theme)
       return
     }
     // Coin (et côté) : scène pensée dans un carré de 640, comme l'argile.
@@ -687,12 +775,12 @@ export function creerAscii(cv: HTMLCanvasElement, pose: PoseApp, depart: Humeur,
     const monte = reduit ? 1 : Math.max(0, ressort(Math.min(1, (now - debut) / 900)))
     const flotte = Math.sin(t * 1.2) * 5
     const L = 440 * s
-    const cols = clamp(Math.round(L / (7.5 * d)), 30, 60)
+    const cols = clamp(Math.round(L / (6 * d)), 38, 60)
     rendu.dessiner(c, W - 640 * s + (465 - 220) * s, H - 640 * s + (80 + flotte + (1 - monte) * 420) * s, L, cols, t, 'entier', theme)
   }
   raf = requestAnimationFrame(image)
   return {
     humeur: (x) => rendu.humeur(x),
-    detruire: () => { cancelAnimationFrame(raf); obs.disconnect() }
+    detruire: () => { cancelAnimationFrame(raf); obs.disconnect(); vu.disconnect() }
   }
 }

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Encre · persos ASCII, avant / après</title>
+<!--
+  Planche de comparaison (20/12) : le moteur publié en 0.8.5 (avant.js) et le moteur retouché
+  (apres.js = src/renderer/src/ascii3d.ts empaqueté). Mêmes poses que dans l'app :
+  « debord » pour la bulle (fenêtre de 132 px), « coin » pour l'accueil du petit panneau.
+  Paramètres : ?theme=clair|sombre  ?perso=tako|nori|momo  ?h=repos,bosse (humeurs affichées)
+-->
+<script>
+  const Q = new URLSearchParams(location.search)
+  const THEME = Q.get('theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'clair' : 'sombre')
+  const mmOrig = window.matchMedia.bind(window)
+  window.matchMedia = (q) => q.includes('prefers-color-scheme')
+    ? { matches: q.includes('light') ? THEME === 'clair' : THEME === 'sombre', addEventListener() {}, removeEventListener() {} }
+    : mmOrig(q)
+  document.documentElement.className = THEME
+</script>
+<script src="avant.js"></script>
+<script src="apres.js"></script>
+<style>
+@font-face { font-family: "Encre Mono"; src: url("../cascadia-mono.ttf") format("truetype"); font-weight: 200 700; font-display: block; }
+html.clair { --fond: #EDEEF0; --ink: #0B0C0E; --soft: #555B61; --line: #C9CED3; }
+html.sombre { --fond: #0B0B0E; --ink: #ECE8FF; --soft: #A19CBC; --line: #2E2B3C; color-scheme: dark; }
+body { margin: 0; padding: 24px 28px; background: var(--fond); color: var(--ink); font: 13px/1.4 "Encre Mono", Consolas, monospace; }
+h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+p { color: var(--soft); margin: 0 0 16px; }
+.choix { display: flex; gap: 6px; margin-bottom: 18px; }
+.choix a { color: var(--soft); text-decoration: none; padding: 4px 10px; box-shadow: 0 0 0 1px var(--line); }
+.choix a.on { color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+table { border-collapse: collapse; }
+th { font-weight: 500; color: var(--soft); text-align: center; padding: 0 8px 8px; }
+th.h { text-align: left; color: var(--ink); width: 90px; }
+td { padding: 4px 8px; border-top: 1px solid var(--line); text-align: center; vertical-align: middle; }
+td.sep { border-left: 1px solid var(--line); }
+canvas.bulle { width: 168px; height: 168px; }
+canvas.coin { width: 280px; height: 280px; }
+</style>
+</head>
+<body>
+<h1>Persos ASCII : avant / après</h1>
+<p>Grille plus fine sur les petits formats, bords en quarts de bloc, signes de BD par humeur (« ! », étincelles, traits d'impact).</p>
+<div class="choix" id="choix"></div>
+<table id="t"></table>
+<script>
+const ESPECE = { tako: 'poulpe', nori: 'meduse', momo: 'axolotl' }
+const perso = ESPECE[Q.get('perso')] ? Q.get('perso') : 'tako'
+const HUMEURS = [['repos', 'Repos'], ['ecoute', 'Écoute'], ['reflechit', 'Réfléchit'], ['bosse', 'Bosse'], ['accord', 'Ton accord'], ['note', 'Notes'], ['fini', 'Fini']]
+// Une humeur à la fois par défaut : chaque perso coûte 3 à 9 ms par image, les 28 ensemble faisaient ramer la page.
+const hq = Q.get('h') || 'repos'
+const TOUTES = HUMEURS.slice()
+const choisies = hq.split(',')
+HUMEURS.splice(0, HUMEURS.length, ...HUMEURS.filter(([h]) => choisies.includes(h)))
+const lien = (k, v, txt, on) => `<a class="${on ? 'on' : ''}" href="?${new URLSearchParams({ theme: THEME, perso, h: hq, [k]: v })}">${txt}</a>`
+document.getElementById('choix').innerHTML =
+  ['tako', 'nori', 'momo'].map((p) => lien('perso', p, p[0].toUpperCase() + p.slice(1), p === perso)).join('') + '&nbsp;&nbsp;' +
+  lien('theme', 'clair', 'Clair', THEME === 'clair') + lien('theme', 'sombre', 'Sombre', THEME === 'sombre') + '<br>' +
+  TOUTES.map(([h, n]) => lien('h', h, n, hq === h)).join('')
+const t = document.getElementById('t')
+t.innerHTML = `<tr><th></th><th>Bulle · avant</th><th>Bulle · après</th><th class="sep">Coin · avant</th><th>Coin · après</th></tr>` +
+  HUMEURS.map(([h, n]) => `<tr><th class="h">${n}</th>
+    <td><canvas class="bulle" data-m="Avant" data-p="debord" data-h="${h}"></canvas></td>
+    <td><canvas class="bulle" data-m="Apres" data-p="debord" data-h="${h}"></canvas></td>
+    <td class="sep"><canvas class="coin" data-m="Avant" data-p="coin" data-h="${h}"></canvas></td>
+    <td><canvas class="coin" data-m="Apres" data-p="coin" data-h="${h}"></canvas></td></tr>`).join('')
+Promise.all([Avant.asciiPret, Apres.asciiPret]).then(() => {
+  for (const cv of document.querySelectorAll('canvas')) window[cv.dataset.m].creerAscii(cv, cv.dataset.p, cv.dataset.h, ESPECE[perso])
+})
+/** Temps de dessin d'une image, en ms (pour la vérif : même grille que dans l'app). */
+window.mesurer = (m, vue, cols, taille) => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = taille
+  const c = cv.getContext('2d'), out = {}
+  for (const [h] of HUMEURS) {
+    const r = new window[m].RenduAscii(ESPECE[perso], h)
+    for (let k = 0; k < 5; k++) r.dessiner(c, 0, 0, taille, cols, k / 24, vue, THEME)
+    const t0 = performance.now()
+    for (let k = 0; k < 30; k++) r.dessiner(c, 0, 0, taille, cols, 1 + k / 24, vue, THEME)
+    out[h] = +((performance.now() - t0) / 30).toFixed(1)
+  }
+  return out
+}
+</script>
+</body>
+</html>
