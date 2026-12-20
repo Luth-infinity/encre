@@ -21,6 +21,18 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.5',
+    date: '2026-12-20',
+    titre: 'Un style terminal',
+    texte: 'Encre peut maintenant s’habiller en caractères de terminal : toute l’interface et les compagnons passent en ASCII, sans rien perdre de ce qu’ils savent faire.',
+    points: [
+      'Nouveau choix dans Réglages → Général → Style : Argile (par défaut) ou ASCII. Le changement s’applique tout de suite.',
+      'Tako, Nori et Momo redessinés en caractères, avec leurs humeurs, leurs gestes et leurs accessoires.',
+      'Police à chasse fixe, angles droits et traits fins, en clair comme en sombre.',
+      'Le style Argile reste celui de base : rien ne change si tu ne touches à rien.'
+    ]
+  },
+  {
     version: '0.8.4',
     date: '2026-12-17',
     titre: 'Un compagnon par sujet',

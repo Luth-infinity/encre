@@ -954,3 +954,49 @@ button.icone-carre:hover { color: var(--ink); }
    tout l'écran, sans le cadre ni l'ombre de la fenêtre flottante du bureau. */
 html[data-web] body { background: var(--card); }
 html[data-web] .panneau { inset: 0; border-radius: 0; box-shadow: none; }
+
+/* ─── Style ASCII (20/12) : Réglages → Général → Style ───
+   Tout en caractères de terminal, avatars compris (ascii3d.ts). La lisibilité passe avant l'effet :
+   mêmes tailles, mêmes contrastes, mêmes couleurs d'humeur, focus toujours visible.
+   Rien de « néon » : pas de lueur, pas de dégradé, pas de texte qui clignote. */
+@font-face { font-family: "Encre Mono"; src: url("./assets/cascadia-mono.ttf") format("truetype"); font-weight: 200 700; font-display: block; }
+:root[data-style=ascii], :root[data-style=ascii] .colonne.teinte {
+  --f-ui: "Encre Mono", Consolas, monospace; --f-mono: "Encre Mono", Consolas, monospace;
+  --fond: #EDEEF0; --page: #EDEEF0; --card: #F7F8F9; --canvas: #E2E4E7; --ink: #0B0C0E; --soft: #555B61;
+  --line: #C9CED3; --line-fort: #9EA5AC; --bord-champ: #9EA5AC;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style=ascii], :root[data-style=ascii] .colonne.teinte {
+    --fond: #0B0B0E; --page: #0B0B0E; --card: #131318; --canvas: #1C1B24; --ink: #ECE8FF; --soft: #A19CBC;
+    --line: #2E2B3C; --line-fort: #4A4660; --bord-champ: #4A4660;
+  }
+}
+/* Une police à chasse fixe est plus large : un cran plus petit, la ligne garde sa longueur. */
+:root[data-style=ascii] body { font-size: 13px; }
+:root[data-style=ascii] .panneau.plein .fil { font-size: 14px; }
+:root[data-style=ascii] .accueil h1 { letter-spacing: 0; font-size: 19px; }
+:root[data-style=ascii] .panneau.plein .accueil h1 { font-size: 24px; }
+/* L'invite du terminal devant la question d'accueil : on comprend d'un coup d'œil où l'on écrit. */
+:root[data-style=ascii] .accueil h1::before { content: "> "; color: var(--soft); }
+
+/* Angles droits partout, sauf ce qui est rond par nature : la bulle, les avatars, les portraits. */
+:root[data-style=ascii] *:not(img, canvas, video, .bulle, .bulle *, .appel .mini, .appel .halo, .icone-app),
+:root[data-style=ascii] *:not(.bulle, .bulle *, .appel .mini, .appel .halo)::before,
+:root[data-style=ascii] *:not(.bulle, .bulle *, .appel .mini, .appel .halo)::after { border-radius: 0 !important; }
+
+/* Les ombres portées deviennent un trait d'un pixel : un menu se détache sans flou. */
+:root[data-style=ascii] .panneau,
+:root[data-style=ascii] .menu-entete, :root[data-style=ascii] .menu-compte, :root[data-style=ascii] .menu-cmd,
+:root[data-style=ascii] .palette, :root[data-style=ascii] .confirmer, :root[data-style=ascii] .renommer,
+:root[data-style=ascii] .bulle-reponse, :root[data-style=ascii] .deroulant-liste, :root[data-style=ascii] .fiche-limites,
+:root[data-style=ascii] .puce-bas .pastille { box-shadow: 0 0 0 1px var(--line-fort) !important; }
+:root[data-style=ascii] .panneau.plein { box-shadow: none !important; }
+/* Le choix actif d'un groupe : cerclé d'encre, bien visible sans relief. */
+:root[data-style=ascii] .onglets button.on, :root[data-style=ascii] .segments button.on,
+:root[data-style=ascii] .menu-entete .modes button.on { box-shadow: inset 0 0 0 1px var(--ink) !important; }
+/* Le champ : un cadre net, plus épais quand on y écrit (pas de halo). */
+:root[data-style=ascii] .colonne .saisie { box-shadow: 0 0 0 1px var(--bord-champ) !important; }
+:root[data-style=ascii] .colonne .saisie:focus-within { box-shadow: 0 0 0 2px var(--ink) !important; }
+/* Le champ du chat porte déjà son cadre : le texte lui-même ne s'encadre pas une seconde fois. */
+:root[data-style=ascii] .saisie textarea:focus, :root[data-style=ascii] .saisie textarea:focus-visible { outline: none; box-shadow: none !important; }
+:root[data-style=ascii] ::-webkit-scrollbar-thumb { border-radius: 0 !important; }

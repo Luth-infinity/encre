@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { sortieDouce } from './lib/adoucir'
-import { avatarDe, AVATARS, DESCRIPTION_TAKO, VOIX, type ChoixModele, type Police, VOIX_GEMINI, type Compte, type Etat, type Projet, type Reglages as R, type VoixEleven, type VoixPerso } from '@shared/types'
+import { avatarDe, AVATARS, DESCRIPTION_TAKO, VOIX, type ChoixModele, type Police, type Style, VOIX_GEMINI, type Compte, type Etat, type Projet, type Reglages as R, type VoixEleven, type VoixPerso } from '@shared/types'
 import { portrait } from './poulpe2d'
 import { Confirmer } from './Confirmer'
 import { Chevron, Coche, Crayon, Croix, Plus, Prise } from './icones'
@@ -145,6 +145,12 @@ function CreerVoix({ nom }: { nom: string }): JSX.Element {
 }
 
 /** Un nom court par choix (sur une ligne), et une phrase pour le choix en cours. */
+// Deux habillages complets : on dit ce qui change, pas un nom de thème à deviner.
+const STYLES: [Style, string, string][] = [
+  ['argile', 'Argile', 'Avatars en argile, interface douce'],
+  ['ascii', 'ASCII', 'Caractères de terminal, avatars compris']
+]
+
 // Chaque bouton s'écrit dans sa police : on choisit en voyant.
 const POLICES: [Police, string, string][] = [
   ['bricolage', 'Bricolage', '"Bricolage Grotesque Variable"'],
@@ -448,13 +454,20 @@ export default function Reglages({ etat, projet, racine, depart = 'general' }: {
             )}
           </section>
           <section>
+            <h4>Style</h4>
+            <Cartes options={STYLES} actuel={r.style} choisir={(id) => poser({ style: id })} />
+            <p className="aide">{r.style === 'ascii' ? `Tout s’écrit en caractères de terminal, ${qui.nom} compris. Mêmes boutons, mêmes couleurs d’humeur.` : 'Le style d’origine. Change aussitôt, et revient quand tu veux.'}</p>
+          </section>
+          <section>
             <h4>Modèle</h4>
             <Cartes options={MODELES.map(([id, nom]) => [id, nom, COURTS[id]])} actuel={r.modele} choisir={(id) => poser({ modele: id })} />
             <p className="aide">{MODELES.find(([id]) => id === r.modele)?.[2].replace('Tako', qui.nom)}</p>
           </section>
           <section>
             <h4>Police</h4>
-            <ChoixPolice actuelle={r.police} choisir={(id) => poser({ police: id })} phrase={`${qui.nom} range tes idées en un clin d’œil.`} />
+            {r.style === 'ascii'
+              ? <p className="aide">En ASCII, tout s’écrit dans une police de terminal (Cascadia Mono). Ta police revient avec le style Argile.</p>
+              : <ChoixPolice actuelle={r.police} choisir={(id) => poser({ police: id })} phrase={`${qui.nom} range tes idées en un clin d’œil.`} />}
           </section>
           <section>
             <h4>Démarrage</h4>

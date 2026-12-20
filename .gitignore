@@ -5,3 +5,8 @@ dist/
 
 __pycache__/
 *.blend1
+
+# Style ASCII : captures de travail, références tierces, images régénérées par convertit.py
+design/ascii/captures/
+design/ascii/ref/
+design/ascii/frames.js

@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Encre · persos ASCII en volume</title>
+<style>
+@font-face { font-family: 'Mono'; src: url('cascadia-mono.ttf') format('truetype'); font-weight: 200 700; }
+:root {
+  --bg: #0B0B0E; --panel: #131318; --ink: #ECE8FF; --soft: #8E89A8; --line: #4A4660; --sel: #2B2542;
+  --repos: #B7A6F5; --ecoute: #6DB3FF; --reflechit: #FF7DBA; --bosse: #FF9A3C; --accord: #FFC933; --fini: #3DDC84; --note: #9A9AFF;
+}
+html.clair {
+  --bg: #E8EAEC; --panel: #F4F6F7; --ink: #0B0C0E; --soft: #646A70; --line: #9EA5AC; --sel: #E2DBFB;
+  --repos: #8F78EC; --ecoute: #2F86F0; --reflechit: #E2468F; --bosse: #F07A16; --accord: #C99700; --fini: #17A85A; --note: #5A5AE0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.5 'Mono', monospace; }
+header { display: flex; align-items: center; gap: 26px; padding: 18px 26px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+h1 { font-size: 13px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+.choix { display: flex; border: 1px solid var(--line); }
+.choix span { padding: 3px 10px; cursor: pointer; color: var(--soft); user-select: none; }
+.choix span.on { background: var(--sel); color: var(--ink); }
+.choix span[data-h].on { color: var(--c); }
+main { padding: 20px 26px; }
+.scene { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+.perso { border: 1px solid var(--line); background: var(--panel); padding: 13px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.perso canvas.grand { width: 100%; max-width: 460px; aspect-ratio: 1; cursor: pointer; }
+.perso .nom { align-self: stretch; display: flex; justify-content: space-between; color: var(--soft); }
+.perso .nom b { color: var(--ink); font-weight: 600; }
+.petits { display: flex; align-items: flex-end; gap: 22px; }
+.petits figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--soft); font-size: 11px; }
+.bulle { width: 96px; height: 96px; border-radius: 50%; box-shadow: 0 0 0 3px var(--c); background: var(--bg); }
+.portrait { width: 32px; height: 32px; border-radius: 50%; background: var(--bg); }
+p.aide { color: var(--soft); max-width: 980px; margin: 0 0 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>╭ persos en volume ╮</h1>
+  <div class="choix" id="humeurs"></div>
+  <div class="choix" id="auto"><span data-a="non" class="on">Fixe</span><span data-a="oui">Enchaîner</span></div>
+  <div class="choix" id="mode"><span data-m="couleur" class="on">Couleur</span><span data-m="encre">Encre</span></div>
+  <div class="choix" id="theme"><span data-t="sombre" class="on">Sombre</span><span data-t="clair">Clair</span></div>
+</header>
+<main>
+  <p class="aide">Les mêmes gestes que l’argile : bras à l’oreille et ondes pour écouter, bras levé et « ? » pour réfléchir, clavier pour bosser, carnet pour les notes, salut pour ton accord, saut quand c’est fini. Chaque accessoire arrive et repart par un pouf. Clic sur un perso : un tour complet.</p>
+  <div class="scene" id="scene"></div>
+</main>
+<script>
+'use strict'
+/* ---------- vecteurs ---------- */
+const V = (x, y, z) => [x, y, z]
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const len = a => Math.hypot(a[0], a[1], a[2])
+const norm = a => mul(a, 1 / (len(a) || 1))
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x
+const mix = (a, b, t) => a + (b - a) * t
+const mixV = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
+const doux = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u) }
+const smin = (a, b, k) => { const h = clamp(.5 + .5 * (b - a) / k, 0, 1); return mix(b, a, h) - k * h * (1 - h) }
+const miroir = pts => pts.map(p => V(-p[0], p[1], p[2]))
+
+function ellipsoide(p, c, r) {
+  const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2]
+  return (Math.hypot(x, y, z) - 1) * Math.min(r[0], r[1], r[2])
+}
+function boite(p, c, h) {
+  const qx = Math.abs(p[0] - c[0]) - h[0], qy = Math.abs(p[1] - c[1]) - h[1], qz = Math.abs(p[2] - c[2]) - h[2]
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - .012
+}
+function bras(p, a, b, ra, rb) {
+  const pa = sub(p, a), ba = sub(b, a)
+  const h = clamp(dot(pa, ba) / dot(ba, ba), 0, 1)
+  return len(sub(pa, mul(ba, h))) - mix(ra, rb, h)
+}
+function chaine(p, pts, rs) {
+  let d = 1e9
+  for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, bras(p, pts[i], pts[i + 1], rs[i], rs[i + 1]))
+  return d
+}
+// un membre = une suite de points ; on le ramène à une sphère englobante pour l'écarter vite
+function membre(pts, rs, m, k) {
+  let c = V(0, 0, 0)
+  for (const p of pts) c = add(c, p)
+  c = mul(c, 1 / pts.length)
+  let r = 0
+  for (let i = 0; i < pts.length; i++) r = Math.max(r, len(sub(pts[i], c)) + rs[i])
+  // segments rangés à plat : a, b - a, 1 / |b - a|², rayon de départ, écart de rayon
+  const seg = new Float64Array((pts.length - 1) * 9)
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], o = i * 9
+    const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2]
+    seg.set([a[0], a[1], a[2], bx, by, bz, 1 / (bx * bx + by * by + bz * bz || 1e-9), rs[i], rs[i + 1] - rs[i]], o)
+  }
+  return { pts, rs, m, k, c, r, seg }
+}
+function chaineS(x, y, z, seg) {
+  let d = 1e9
+  for (let o = 0; o < seg.length; o += 9) {
+    const px = x - seg[o], py = y - seg[o + 1], pz = z - seg[o + 2]
+    const bx = seg[o + 3], by = seg[o + 4], bz = seg[o + 5]
+    let h = (px * bx + py * by + pz * bz) * seg[o + 6]
+    h = h < 0 ? 0 : h > 1 ? 1 : h
+    const dx = px - bx * h, dy = py - by * h, dz = pz - bz * h
+    const e = Math.sqrt(dx * dx + dy * dy + dz * dz) - (seg[o + 7] + seg[o + 8] * h)
+    if (e < d) d = e
+  }
+  return d
+}
+
+/* ---------- accessoires (les mêmes que dans l'argile) ---------- */
+function clavier(c, s) {
+  return { m: 'clavier', c, r: .9 * s, sdf: p => boite(p, c, V(.62 * s, .05 * s, .22 * s)) }
+}
+function carnet(c, s) {
+  return { m: 'carnet', c, r: .7 * s, sdf: p => boite(p, c, V(.4 * s, .03 * s, .26 * s)) }
+}
+function crayon(a, b, s) {
+  const c = mixV(a, b, .5)
+  return { m: 'crayon', c, r: .4, sdf: p => bras(p, a, mixV(a, b, s), .035, .035) }
+}
+
+/* ---------- les trois persos ----------
+   Repos : la pose de l'argile. Les gestes remplacent un ou deux membres
+   (même nombre de points), et le passage de l'un à l'autre est un fondu. */
+const TAKO_REPOS = [[.30, -.12], [.52, -.42], [.70, -.70], [.92, -.80], [1.06, -.66], [1.0, -.52], [.90, -.58], [.93, -.66]]
+const PERSOS = {
+  tako: {
+    nom: 'Tako',
+    tete: { c: V(0, .4, 0), r: V(.8, .76, .76) },
+    visage: { ex: .36, ey: -.02, ew: .12, eh: .2, by: -.22, jx: .6, jy: -.17 },
+    cadre: { y: .1, demi: 1.35 }, gros: { y: .36, demi: .8 },
+    couleurs: { corps: ['#2A1C5E', '#A58BF0', '#E6DCFF'], bras: ['#24184F', '#9C82EC', '#DED2FF'] },
+    corps(p) { return { d: ellipsoide(p, this.tete.c, this.tete.r), m: 'corps' } },
+    repos(t) {
+      const L = []
+      for (let i = 0; i < 8; i++) {
+        const th = i * Math.PI / 4 + Math.PI / 8, cx = Math.cos(th), cz = Math.sin(th)
+        const pts = TAKO_REPOS.map(([r, y], k) => {
+          const o = k > 3 ? Math.sin(t * 1.6 + i * 1.3) * .03 * (k - 3) : 0
+          return V(r * cx, y + o, r * cz)
+        })
+        L.push(pts)
+      }
+      return L
+    },
+    rayons: [.2, .19, .17, .15, .13, .11, .09, .07],
+    // index des bras : 0 droite, 1 avant-droite, 2 avant-gauche, 3 gauche
+    gestes: {
+      ecoute: t => ({ 0: [V(.35, -.1, .15), V(.66, -.25, .25), V(.9, -.05, .25), V(.98, .25, .2), V(.92, .5, .18), V(.84, .6, .2), V(.8, .55, .24), V(.82, .48, .26)],
+        acc: [{ k: 'ondes', at: V(.94, .6, .2), sens: 1 }] }),
+      reflechit: t => ({ 0: [V(.35, -.1, .15), V(.75, -.2, .2), V(1.0, .15, .15), V(1.05, .6, .1), V(.92, 1.05, .05), V(.6, 1.28 + Math.sin(t * 2) * .03, .05), V(.3, 1.25, .1), V(.2, 1.1, .15)],
+        acc: [{ k: 'question', at: V(-.95, .98, 0) }] }),
+      bosse: t => {
+        const f = ph => Math.max(0, Math.sin(t * 12 + ph)) * .06
+        const d = [V(.2, -.12, .33), V(.3, -.16, .58), V(.35, -.22, .78), V(.33, -.32, .92), V(.28, -.4, .98), V(.25, -.43 + f(0), .96), V(.22, -.45 + f(0), .92), V(.2, -.45 + f(0), .9)]
+        const g = miroir(d).map((p, k) => k > 4 ? V(p[0], -.45 + f(Math.PI), p[2]) : p)
+        return { 1: d, 2: g, acc: [{ k: 'clavier', at: V(0, -.55, .86) }] }
+      },
+      accord: t => {
+        const o = Math.sin(t * 5) * .07
+        return { 3: [V(-.35, -.1, .15), V(-.7, -.2, .25), V(-1.0, -.15, .3), V(-1.22, -.04, .3), V(-1.38, .1 + o * .5, .28), V(-1.45, .26 + o, .25), V(-1.4, .36 + o, .25), V(-1.32, .32 + o, .25)] }
+      },
+      note: t => {
+        const w = Math.sin(t * 7) * .07
+        const d = [V(.2, -.12, .33), V(.3, -.16, .58), V(.3, -.2, .76), V(.24, -.26, .88), V(.18 + w, -.32, .92), V(.14 + w, -.36, .92), V(.11 + w, -.38, .92), V(.1 + w, -.39, .92)]
+        return { 1: d, acc: [{ k: 'carnet', at: V(-.05, -.5, .95) }, { k: 'crayon', de: V(.06 + w, -.44, .98), a: V(.24 + w, -.16, .94) }] }
+      },
+    },
+  },
+  nori: {
+    nom: 'Nori',
+    tete: { c: V(0, .42, 0), r: V(.95, .8, .95) },
+    visage: { ex: .36, ey: -.02, ew: .12, eh: .19, by: -.22, jx: .6, jy: -.17 },
+    cadre: { y: -.05, demi: 1.4 }, gros: { y: .4, demi: .85 },
+    couleurs: { corps: ['#16285E', '#7FA6FF', '#DCE8FF'], bras: ['#132350', '#7097F2', '#CFDDFF'] },
+    corps(p, a) {
+      const s = 1 + Math.sin(a.t * 1.2) * .035
+      const c = this.tete.c, r = V(this.tete.r[0] * s, this.tete.r[1] / s, this.tete.r[2] * s)
+      let d = Math.max(ellipsoide(p, c, r), (c[1] - .26) - p[1])
+      // la jupe festonnée : un anneau dont l'épaisseur ondule tout autour
+      const ph = Math.atan2(p[2], p[0])
+      const q = Math.hypot(p[0], p[2]) - .86 * s
+      const jupe = Math.hypot(q, p[1] - (c[1] - .24)) - .13 * (1 + .3 * Math.cos(ph * 10))
+      return { d: smin(d, jupe, .07), m: 'corps' }
+    },
+    repos(t) {
+      const L = []
+      for (let i = 0; i < 8; i++) {
+        const th = i * Math.PI / 4 + Math.PI / 8, cx = Math.cos(th), cz = Math.sin(th)
+        const pts = []
+        for (let k = 0; k < 7; k++) {
+          const o = Math.sin(t * 1.8 - k * .8 + i * 1.7) * .035 * k
+          const r = .5 + k * .02
+          pts.push(V(r * cx + o * cz, .12 - k * .23, r * cz - o * cx))
+        }
+        L.push(pts)
+      }
+      return L
+    },
+    rayons: [.075, .07, .066, .062, .058, .054, .05],
+    // 0 droite, 1 avant-droite, 2 avant-gauche, 3 gauche
+    gestes: {
+      ecoute: t => ({ 0: [V(.46, .12, .19), V(.7, -.18, .3), V(1.0, -.2, .3), V(1.18, .0, .26), V(1.2, .22, .24), V(1.12, .3, .26), V(1.06, .22, .28)],
+        acc: [{ k: 'ondes', at: V(1.02, .42, .2), sens: 1 }] }),
+      reflechit: t => ({ 0: [V(.46, .12, .19), V(.72, -.24, .3), V(1.02, -.32, .3), V(1.22, -.12, .26), V(1.3, .18, .22), V(1.24, .44 + Math.sin(t * 2) * .03, .2), V(1.12, .5, .22)],
+        acc: [{ k: 'question', at: V(-1.0, 1.0, 0) }] }),
+      bosse: t => {
+        const f = ph => Math.max(0, Math.sin(t * 12 + ph)) * .06
+        const d = [V(.19, .12, .46), V(.24, -.08, .58), V(.28, -.26, .7), V(.28, -.38, .8), V(.25, -.44 + f(0), .84), V(.22, -.46 + f(0), .82), V(.2, -.47 + f(0), .8)]
+        const g = miroir(d).map((p, k) => k > 3 ? V(p[0], -.46 + f(Math.PI), p[2]) : p)
+        return { 1: d, 2: g, acc: [{ k: 'clavier', at: V(0, -.57, .8) }] }
+      },
+      accord: t => {
+        const o = Math.sin(t * 5) * .08
+        return { 0: [V(.46, .12, .19), V(.76, -.16, .3), V(1.08, -.1, .3), V(1.28, .14, .26), V(1.36, .44, .22), V(1.34 + o * .5, .7, .2), V(1.28 + o, .84, .2)] }
+      },
+      note: t => {
+        const w = Math.sin(t * 7) * .07
+        const d = [V(.19, .12, .46), V(.24, -.08, .58), V(.26, -.24, .7), V(.2 + w, -.32, .8), V(.14 + w, -.36, .84), V(.11 + w, -.38, .84), V(.1 + w, -.39, .84)]
+        return { 1: d, acc: [{ k: 'carnet', at: V(-.05, -.5, .88) }, { k: 'crayon', de: V(.06 + w, -.44, .9), a: V(.24 + w, -.16, .86) }] }
+      },
+    },
+  },
+  momo: {
+    nom: 'Momo',
+    tete: { c: V(0, .5, 0), r: V(.78, .58, .62) },
+    visage: { ex: .42, ey: -.02, ew: .12, eh: .2, by: -.24, jx: .68, jy: -.19 },
+    cadre: { y: .0, demi: 1.4 }, gros: { y: .5, demi: .95 },
+    couleurs: { corps: ['#5A1832', '#F59ABA', '#FFE2EC'], bras: ['#5A1832', '#F59ABA', '#FFE2EC'], branchie: ['#5C0A2E', '#EE5E92', '#FFB8D2'], ventre: ['#6A2A40', '#FFC6D8', '#FFF0F5'] },
+    corps(p, a) {
+      let d = ellipsoide(p, this.tete.c, this.tete.r)
+      const dc = ellipsoide(p, V(0, -.3, -.02), V(.46, .55, .42))
+      d = smin(d, dc, .16)
+      let m = 'corps'
+      for (const sx of [-1, 1]) d = smin(d, bras(p, V(sx * .24, -.68, .02), V(sx * .26, -1.0, .1), .16, .15), .06)
+      if (p[1] < .0 && p[1] > -.72 && p[2] > .2) m = 'ventre'
+      return { d, m }
+    },
+    repos(t) {
+      const w = Math.sin(t * 1.4) * .06
+      const L = [
+        [V(.38, -.02, .1), V(.5, -.18, .14), V(.55, -.36, .16), V(.53, -.48, .18), V(.5, -.53, .2)],
+        null, null,
+        [V(-.38, -.02, .1), V(-.5, -.18, .14), V(-.55, -.36, .16), V(-.53, -.48, .18), V(-.5, -.53, .2)],
+        // la queue, qui balance
+        [V(.22, -.72, -.28), V(.55, -.82, -.36), V(.88, -.74, -.34 + w), V(1.08, -.5, -.3 + w * 1.6), V(1.12, -.32, -.26 + w * 2)],
+      ]
+      // trois branchies de chaque côté, en pétales qui ondulent
+      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+        const an = [.95, .25, -.4][k] + Math.sin(t * 1.5 + k + sx) * .08
+        const b = V(sx * .6, .78 - k * .2, -.08)
+        const dir = V(sx * Math.cos(an), Math.sin(an), 0)
+        L.push([b, add(b, mul(dir, .24)), add(b, mul(dir, .46))])
+      }
+      return L
+    },
+    rayons: k => k === 4 ? [.2, .17, .13, .09, .05] : k > 4 ? [.08, .11, .12] : [.12, .11, .105, .1, .1],
+    matieres: k => k === 4 ? 'corps' : k > 4 ? 'branchie' : 'bras',
+    // 0 bras droit, 3 bras gauche
+    gestes: {
+      ecoute: t => ({ 0: [V(.38, -.02, .1), V(.62, .04, .2), V(.8, .2, .24), V(.86, .36, .2), V(.84, .46, .16)],
+        acc: [{ k: 'ondes', at: V(.98, .5, .2), sens: 1 }] }),
+      reflechit: t => ({ 0: [V(.38, -.02, .1), V(.46, -.24, .3), V(.36, -.1, .5), V(.24, .02, .55), V(.18, .08 + Math.sin(t * 2) * .02, .56)],
+        acc: [{ k: 'question', at: V(-.98, 1.05, 0) }] }),
+      bosse: t => {
+        const f = ph => Math.max(0, Math.sin(t * 12 + ph)) * .05
+        const d = [V(.38, -.02, .1), V(.42, -.18, .34), V(.34, -.28, .56), V(.25, -.32 + f(0), .7), V(.2, -.33 + f(0), .74)]
+        const g = miroir(d).map((p, k) => k > 2 ? V(p[0], -.33 + f(Math.PI), p[2]) : p)
+        return { 0: d, 3: g, acc: [{ k: 'clavier', at: V(0, -.44, .74) }] }
+      },
+      accord: t => {
+        const o = Math.sin(t * 6) * .06
+        return { 0: [V(.38, -.02, .1), V(.62, -.02, .22), V(.82, .06, .3), V(.92 + o * .5, .2, .3), V(.96 + o, .3, .28)] }
+      },
+      note: t => {
+        const w = Math.sin(t * 7) * .06
+        return { 0: [V(.38, -.02, .1), V(.42, -.18, .34), V(.3 + w, -.26, .56), V(.2 + w, -.3, .66), V(.16 + w, -.32, .68)],
+          3: [V(-.38, -.02, .1), V(-.44, -.2, .3), V(-.36, -.36, .52), V(-.28, -.42, .62), V(-.24, -.43, .64)],
+          acc: [{ k: 'carnet', at: V(-.04, -.46, .68) }, { k: 'crayon', de: V(.1 + w, -.4, .7), a: V(.28 + w, -.14, .64) }] }
+      },
+    },
+  },
+}
+
+/* ---------- humeurs : le corps, les yeux ---------- */
+const HUMEURS = ['repos', 'ecoute', 'reflechit', 'bosse', 'accord', 'note', 'fini']
+const NOMS_H = { repos: 'Repos', ecoute: 'Écoute', reflechit: 'Réfléchit', bosse: 'Bosse', accord: 'Ton accord', note: 'Notes', fini: 'Fini' }
+const YEUX_FERMES = { ecoute: 1, bosse: 1, accord: 1 }
+function pose(h, t) {
+  const a = { t, yaw: 0, pitch: 0, roll: 0, dy: 0, regardX: 0, regardY: 0, cligne: 1, joie: 0 }
+  const c = (t % 3.4) / 3.4
+  if (c > .955) a.cligne = Math.abs(c - .977) / .022
+  switch (h) {
+    case 'repos': a.yaw = Math.sin(t * .5) * .3; a.dy = Math.sin(t * 1.4) * .025; a.regardX = Math.sin(t * .5) * .4; break
+    case 'ecoute': a.roll = -.1; a.yaw = .15; a.dy = Math.sin(t * 2) * .015; break
+    case 'reflechit': a.yaw = -.12 + Math.sin(t * .7) * .06; a.roll = .06; a.regardX = -.6; a.regardY = .7; break
+    case 'bosse': a.pitch = .1; a.dy = Math.abs(Math.sin(t * 6)) * .02; break
+    case 'accord': a.roll = .08; a.yaw = -.12; a.dy = Math.abs(Math.sin(t * 3)) * .04; break
+    case 'note': a.pitch = .14; a.regardY = -.8; a.regardX = .2; break
+    case 'fini': {
+      const u = (t % 2.6) / 2.6
+      a.dy = u < .5 ? Math.sin(u * 2 * Math.PI) * .32 : 0
+      a.yaw = u < .5 ? doux(u * 2) * Math.PI * 2 : 0
+      a.joie = 1; break
+    }
+  }
+  return a
+}
+function melanger(a, b, g) {
+  const r = { ...b }
+  for (const k of ['yaw', 'pitch', 'roll', 'dy', 'regardX', 'regardY']) r[k] = mix(a[k], b[k], g)
+  return r
+}
+
+/* ---------- rotation ---------- */
+function versModele(p, a) {
+  let [x, y, z] = [p[0], p[1] - a.dy, p[2]], c, s
+  c = Math.cos(-a.roll); s = Math.sin(-a.roll); [x, y] = [x * c - y * s, x * s + y * c]
+  c = Math.cos(-a.pitch); s = Math.sin(-a.pitch); [y, z] = [y * c - z * s, y * s + z * c]
+  c = Math.cos(-a.yaw); s = Math.sin(-a.yaw); [x, z] = [x * c + z * s, -x * s + z * c]
+  return [x, y, z]
+}
+function versMonde(n, a, avecDy) {
+  let [x, y, z] = n, c, s
+  c = Math.cos(a.yaw); s = Math.sin(a.yaw); [x, z] = [x * c + z * s, -x * s + z * c]
+  c = Math.cos(a.pitch); s = Math.sin(a.pitch); [y, z] = [y * c - z * s, y * s + z * c]
+  c = Math.cos(a.roll); s = Math.sin(a.roll); [x, y] = [x * c - y * s, x * s + y * c]
+  return [x, avecDy ? y + a.dy : y, z]
+}
+
+/* ---------- la scène d'un instant ---------- */
+let HUMEUR = 'repos', AVANT = 'repos', T_CHANGE = -100
+function scene(P, t) {
+  const g = doux((t - T_CHANGE) / .6)
+  const a = melanger(pose(AVANT, t), pose(HUMEUR, t), g)
+  a.pitch += .22 // vus un peu d'en haut, comme les rendus en argile
+  a.fermes = (g > .5 ? YEUX_FERMES[HUMEUR] : YEUX_FERMES[AVANT]) ? 1 : 0
+  const repos = P.repos(t)
+  const gA = P.gestes[AVANT] ? P.gestes[AVANT](t) : {}
+  const gN = P.gestes[HUMEUR] ? P.gestes[HUMEUR](t) : {}
+  const membres = []
+  repos.forEach((pts, i) => {
+    if (!pts) return
+    const de = gA[i] || pts, vers = gN[i] || pts
+    const p2 = de === vers ? de : de.map((p, k) => mixV(p, vers[k], g))
+    const rs = typeof P.rayons === 'function' ? P.rayons(i) : P.rayons
+    const m = P.matieres ? P.matieres(i) : 'bras'
+    membres.push(membre(p2, rs, m, m === 'branchie' ? .05 : .1))
+  })
+  // accessoires : ceux qui partent rétrécissent, ceux qui arrivent grandissent, chacun dans un pouf
+  const acc = [], poufs = []
+  const sortie = 1 - doux((t - T_CHANGE) / .22), entree = doux((t - T_CHANGE - .14) / .3)
+  for (const [liste, s, debut] of [[gA.acc, sortie, T_CHANGE], [gN.acc, entree, T_CHANGE + .1]]) {
+    if (!liste || liste === gN.acc && liste === gA.acc) continue
+    for (const x of liste) {
+      const at = x.at || x.de
+      if (t - debut < .5 && t - debut > 0) poufs.push({ at, u: (t - debut) / .5 })
+      if (s < .04) continue
+      if (x.k === 'clavier') acc.push(clavier(x.at, s))
+      else if (x.k === 'carnet') acc.push(carnet(x.at, s))
+      else if (x.k === 'crayon') acc.push(crayon(x.de, x.a, s))
+      else acc.push({ ...x, s, plat: true })
+    }
+  }
+  return { a, membres, acc: acc.filter(x => !x.plat), plats: acc.filter(x => x.plat), poufs, g }
+}
+function sdf(P, S, p) {
+  let r = P.corps(p, S.a), d = r.d, m = r.m
+  const x = p[0], y = p[1], z = p[2]
+  for (const L of S.membres) {
+    const cx = x - L.c[0], cy = y - L.c[1], cz = z - L.c[2]
+    if (Math.sqrt(cx * cx + cy * cy + cz * cz) - L.r > d + L.k) continue
+    const dl = chaineS(x, y, z, L.seg)
+    if (dl < d) m = L.m
+    d = smin(d, dl, L.k)
+  }
+  for (const A of S.acc) {
+    const cx = x - A.c[0], cy = y - A.c[1], cz = z - A.c[2]
+    if (Math.sqrt(cx * cx + cy * cy + cz * cz) - A.r > d) continue
+    const da = A.sdf(p)
+    if (da < d) { d = da; m = A.m }
+  }
+  return { d, m }
+}
+
+/* ---------- le visage, peint sur la tête ---------- */
+function visage(P, q, a) {
+  const t = P.tete, f = P.visage
+  const u = norm(sub(q, t.c))
+  if (u[2] < .3) return null
+  const fx = Math.atan2(u[0], u[2]) * 1.15, fy = Math.asin(clamp(u[1], -1, 1)) * 1.15
+  const ox = a.regardX * .04, oy = a.regardY * .035
+  for (const sx of [-1, 1]) {
+    const ex = sx * f.ex + ox, ey = f.ey + oy, dx = fx - ex
+    if (a.fermes) {
+      // yeux fermés de contentement : un arc ∩
+      if (Math.abs(dx) < f.ew * 1.1 && Math.abs(fy - (ey + .04 - dx * dx * 5)) < .035) return 'paupiere'
+    } else {
+      const ry = f.eh * Math.max(a.cligne, .15)
+      if ((dx / f.ew) ** 2 + ((fy - ey) / ry) ** 2 < 1) {
+        if (a.cligne > .5 && (dx - f.ew * .35) ** 2 + (fy - ey - f.eh * .4) ** 2 < (f.ew * .45) ** 2) return 'reflet'
+        return 'oeil'
+      }
+    }
+    if (((fx - sx * f.jx) / .11) ** 2 + ((fy - f.jy) / .06) ** 2 < 1) return 'joue'
+  }
+  // le petit sourire
+  const w = a.joie ? .14 : .1
+  if (Math.abs(fx) < w && Math.abs(fy - (f.by + fx * fx * (a.joie ? 7 : 5))) < .032 + (a.joie ? .015 : 0)) return 'bouche'
+  return null
+}
+
+/* ---------- glyphes à la taille d'une case ---------- */
+const RAMPE = ['░', '▒', '▓', '█']
+const atlas = new Map()
+let caseGlyphe = null
+function glyphe(g, couleur, w, h) {
+  const cle = g + couleur + w + 'x' + h
+  let c = atlas.get(cle)
+  if (c) return c
+  if (!caseGlyphe) {
+    const m = document.createElement('canvas'); m.width = 120; m.height = 200
+    const x = m.getContext('2d'); x.font = '160px Mono'; x.fillStyle = '#fff'; x.fillText('█', 10, 160)
+    const d = x.getImageData(0, 0, 120, 200).data
+    let x0 = 120, y0 = 200, x1 = 0, y1 = 0
+    for (let j = 0; j < 200; j++) for (let i = 0; i < 120; i++) if (d[(j * 120 + i) * 4 + 3] > 128) { x0 = Math.min(x0, i); y0 = Math.min(y0, j); x1 = Math.max(x1, i); y1 = Math.max(y1, j) }
+    caseGlyphe = { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }
+  }
+  const k = caseGlyphe
+  const src = document.createElement('canvas'); src.width = k.w; src.height = k.h
+  const sx = src.getContext('2d'); sx.font = '160px Mono'; sx.fillStyle = couleur; sx.fillText(g, 10 - k.x0, 160 - k.y0)
+  c = document.createElement('canvas'); c.width = w; c.height = h
+  c.getContext('2d').drawImage(src, 0, 0, w, h)
+  atlas.set(cle, c)
+  return c
+}
+
+/* ---------- couleurs ---------- */
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const enHex = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('')
+function rampe(trio, i) {
+  const q = Math.round(clamp(i, 0, 1) * 7) / 7
+  const [o, b, c] = trio.map(hex)
+  return enHex(q < .72 ? o.map((v, k) => mix(v, b[k], q / .72)) : b.map((v, k) => mix(v, c[k], (q - .72) / .28)))
+}
+const ACCESSOIRES = {
+  clavier: ['#1F5546', '#A9EBD2', '#EFFFF8'], touche: ['#7A8884', '#FFFFFF', '#FFFFFF'],
+  carnet: ['#6B5A45', '#F3E6D0', '#FFFDF6'], crayon: ['#6B4A10', '#F2C14E', '#FFE7A6'],
+}
+let THEME = 'sombre', MODE = 'couleur'
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+
+/* ---------- petites images posées par-dessus (en demi-cases) ---------- */
+const QUESTION = ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..']
+
+/* ---------- rendu ---------- */
+const LUMIERE = norm(V(-.42, .55, .75))
+const TETRA = [[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]]
+class Rendu {
+  constructor(cv, id, o) { this.cv = cv; this.id = id; this.P = PERSOS[id]; this.cols = o.cols; this.vue = o.vue || 'entier'; this.dim = false; this.tour = -1 }
+  dimensionner() {
+    const r = this.cv.getBoundingClientRect(), dpr = devicePixelRatio || 1
+    this.W = Math.round(r.width * dpr); this.H = Math.round(r.height * dpr)
+    this.cv.width = this.W; this.cv.height = this.H
+    this.cw = Math.floor(this.W / this.cols); this.ch = this.cw * 2
+    this.rows = Math.floor(this.H / this.ch)
+    this.ox = Math.floor((this.W - this.cw * this.cols) / 2); this.oy = Math.floor((this.H - this.ch * this.rows) / 2)
+    this.dim = true
+  }
+  // la rotation du modèle, calculée une fois par image (et non à chaque pas du rayon)
+  preparer(S) {
+    const a = S.a
+    const M = [versModele([1, a.dy, 0], a), versModele([0, 1 + a.dy, 0], a), versModele([0, a.dy, 1], a)]
+    S.M = M
+    S.dir = this.tourner(S, [0, 0, -1])
+    // sphère qui englobe tout le perso : un rayon qui la manque ne coûte rien
+    const c = this.P.tete.c
+    let r = Math.max(...this.P.tete.r) + .25
+    for (const L of S.membres) r = Math.max(r, len(sub(L.c, c)) + L.r)
+    for (const A of S.acc) r = Math.max(r, len(sub(A.c, c)) + A.r)
+    S.bc = c; S.br = r
+  }
+  tourner(S, v) { const M = S.M; return [M[0][0] * v[0] + M[1][0] * v[1] + M[2][0] * v[2], M[0][1] * v[0] + M[1][1] * v[1] + M[2][1] * v[2], M[0][2] * v[0] + M[1][2] * v[1] + M[2][2] * v[2]] }
+  echantillon(S, x, y) {
+    const P = this.P, a = S.a
+    const o = this.tourner(S, [x, y - a.dy, 1.9]), d = S.dir
+    // entrée et sortie de la sphère englobante
+    const oc = sub(o, S.bc), b = dot(oc, d), c = dot(oc, oc) - S.br * S.br, h = b * b - c
+    if (h < 0) return null
+    const sq = Math.sqrt(h)
+    let s = Math.max(0, -b - sq)
+    const fin = -b + sq
+    for (let k = 0; k < 64 && s < fin; k++) {
+      const q = [o[0] + d[0] * s, o[1] + d[1] * s, o[2] + d[2] * s]
+      const r = sdf(P, S, q)
+      if (r.d < .005) {
+        const z = 1.9 - s
+        let n = [0, 0, 0]
+        for (const e of TETRA) { const dd = sdf(P, S, [q[0] + e[0] * .008, q[1] + e[1] * .008, q[2] + e[2] * .008]).d; n = add(n, mul(e, dd)) }
+        n = versMonde(norm(n), a)
+        const dif = Math.max(0, dot(n, LUMIERE))
+        let lum = clamp(.3 + .5 * dif + .22 * Math.max(0, n[2]) - .08 * (1 - Math.abs(n[2])), 0, 1)
+        let m = r.m, zone = m === 'corps' ? visage(P, q, a) : null
+        // touches du clavier, lignes du carnet : lues sur la face du dessus
+        if (m === 'clavier' && n[1] > .5 && ((q[0] + 5) % .11) < .075 && ((q[2] + 5) % .1) < .065) m = 'touche'
+        if (m === 'carnet' && n[1] > .5 && ((q[2] + 5) % .075) < .028 && q[0] < .05) zone = 'ligne'
+        if (ACCESSOIRES[m]) lum = Math.max(lum, .55)
+        return { m, zone, lum, z }
+      }
+      s += Math.max(r.d, .005)
+    }
+    return null
+  }
+  couleur(s, lum) {
+    const encre = MODE === 'encre', clair = THEME === 'clair'
+    switch (s.zone) {
+      case 'oeil': case 'paupiere': case 'bouche': case 'ligne':
+        return clair ? (encre ? css('--panel') : '#1E1236') : (s.zone === 'oeil' ? null : encre ? css('--bg') : '#2A0F40')
+      case 'reflet': return '#FFFFFF'
+      case 'joue': return encre ? css('--' + HUMEUR) : (clair ? '#F06A9C' : '#FF8DB8')
+    }
+    const trio = encre
+      ? (clair ? ['#0B0C0E', '#3A3550', '#9A96AC'] : ['#24222E', '#9C97B8', '#F4F1FF'])
+      : (ACCESSOIRES[s.m] || this.P.couleurs[s.m] || this.P.couleurs.corps)
+    return rampe(trio, clair ? .12 + lum * .66 : lum)
+  }
+  dessiner(t) {
+    if (!this.dim) this.dimensionner()
+    const P = this.P, S = scene(P, t)
+    if (this.tour >= 0) { const u = (t - this.tour) / 1.4; if (u < 1) S.a.yaw += doux(u) * Math.PI * 2; else this.tour = -1 }
+    // la bulle : gros plan au repos, elle recule pendant une action
+    let cadre = this.vue === 'entier' ? P.cadre : P.gros
+    if (this.vue === 'bulle') {
+      const act = h => h === 'repos' || h === 'fini' ? 0 : 1
+      const r = mix(act(AVANT), act(HUMEUR), S.g)
+      cadre = { y: mix(P.gros.y, P.cadre.y + .15, r * .8), demi: mix(P.gros.demi, P.cadre.demi * .95, r * .8) }
+    }
+    const C = this.cols, R = this.rows, pas = cadre.demi * 2 / C
+    this.preparer(S)
+    // deux échantillons par case (haut, bas) : les bords et le visage gagnent en finesse
+    const E = new Array(C * R * 2)
+    for (let j = 0; j < R * 2; j++) for (let i = 0; i < C; i++) {
+      const x = (i + .5 - C / 2) * pas, y = cadre.y - (j + .5 - R) * pas
+      E[j * C + i] = this.echantillon(S, x, y)
+    }
+    // trait d'ombre : là où une partie passe devant une autre
+    for (let j = 0; j < R * 2; j++) for (let i = 0; i < C; i++) {
+      const s = E[j * C + i]; if (!s || s.zone) continue
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = (i + di >= 0 && i + di < C && j + dj >= 0 && j + dj < R * 2) ? E[(j + dj) * C + i + di] : null
+        if (n && n.z > s.z + .22) { s.lum *= .45; s.bord = true; break }
+      }
+    }
+    const ctx = this.cv.getContext('2d')
+    ctx.clearRect(0, 0, this.W, this.H)
+    const cw = this.cw, ch = this.ch, hc = ch / 2
+    const poser = (g, col, i, j) => ctx.drawImage(glyphe(g, col, cw, ch), this.ox + i * cw, this.oy + j * ch)
+    for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
+      const h = E[2 * j * C + i], b = E[(2 * j + 1) * C + i]
+      if (!h && !b) continue
+      const cl = s => s.m + (s.zone || '') + (s.bord ? 'b' : '')
+      if (h && b && cl(h) === cl(b) && !h.zone) {
+        // même matière en haut et en bas : un caractère de la rampe, choisi par la lumière
+        const lum = (h.lum + b.lum) / 2
+        // sur papier, un caractère clairsemé éclaircit : la règle s'inverse (plein dans l'ombre)
+        const g = THEME === 'clair' ? (lum > .78 ? '▒' : lum > .6 ? '▓' : '█') : RAMPE[Math.min(3, Math.floor(lum * 4.2))]
+        poser(g, this.couleur(h, lum), i, j)
+      } else {
+        // deux moitiés différentes : ▀ et ▄, chacune de sa couleur
+        if (h) { const c = this.couleur(h, h.lum); if (c) poser('▀', c, i, j) }
+        if (b) { const c = this.couleur(b, b.lum); if (c) poser('▄', c, i, j) }
+      }
+    }
+    if (this.vue === 'portrait') return
+    // accessoires plats : « ? » et ondes, en demi-cases
+    const px = new Map()
+    const mettre = (hx, hy, col) => { if (hx >= 0 && hx < C && hy >= 0 && hy < R * 2) px.set(hy * C + hx, col) }
+    const versCase = p => { const w = versMonde(p, S.a, true); return [w[0] / pas + C / 2, (cadre.y - w[1]) / pas + R] }
+    const ech = Math.max(1, Math.round(C / 26))
+    for (const A of S.plats) {
+      const [cx, cy] = versCase(A.at)
+      if (A.k === 'question') {
+        const col = MODE === 'encre' ? css('--reflechit') : (THEME === 'clair' ? '#E2468F' : '#FF8DB8')
+        const e = Math.max(1, Math.round(ech * A.s)), flot = Math.sin(t * 2.4) * ech
+        QUESTION.forEach((l, y) => [...l].forEach((c, x) => {
+          if (c !== '#') return
+          for (let u = 0; u < e; u++) for (let v = 0; v < e; v++) mettre(Math.round(cx + (x - 2.5) * e + u), Math.round(cy + flot + (y - 3.5) * e + v), col)
+        }))
+      } else if (A.k === 'ondes') {
+        const col = MODE === 'encre' ? css('--ecoute') : (THEME === 'clair' ? '#2F86F0' : '#6DB3FF')
+        for (let k = 0; k < 3; k++) {
+          const ph = (t * 1.2) % 1
+          const rr = (1.4 + k * 1.9 + ph * 1.9) * ech * .65 * A.s
+          for (const ep of [0]) for (let an = -.7; an <= .7; an += .05) mettre(Math.round(cx + Math.cos(an) * (rr + ep) * A.sens), Math.round(cy - Math.sin(an) * (rr + ep)), col)
+        }
+      }
+    }
+    for (const [k, col] of px) {
+      const hy = Math.floor(k / C), i = k % C, j = hy >> 1
+      const autre = px.get((hy ^ 1) * C + i)
+      if (autre === col) { if (!(hy & 1)) poser('█', col, i, j) } else poser(hy & 1 ? '▄' : '▀', col, i, j)
+    }
+    // le pouf : un petit nuage de ░ ▒ ▓ qui s'ouvre puis s'efface
+    for (const f of S.poufs) {
+      const [cx, cy] = versCase(f.at)
+      const rad = (1.5 + f.u * 5) * ech, col = THEME === 'clair' ? '#9EA5AC' : '#E8E4F6'
+      ctx.globalAlpha = 1 - f.u
+      for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
+        const d = Math.hypot(i + .5 - cx, (2 * j + 1 - cy) / 1)
+        if (d > rad || d < rad - 2.5 * ech) continue
+        const hsh = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1
+        if (hsh < .35) continue
+        poser(RAMPE[Math.floor(hsh * 3)], col, i, j)
+      }
+      ctx.globalAlpha = 1
+    }
+  }
+}
+
+/* ---------- la page ---------- */
+const $ = s => document.querySelector(s)
+const rendus = []
+let T = 0
+function changer(h) { if (h === HUMEUR) return; AVANT = HUMEUR; HUMEUR = h; T_CHANGE = T; document.documentElement.style.setProperty('--c', `var(--${h})`); for (const x of $('#humeurs').children) x.classList.toggle('on', x.dataset.h === h) }
+function construire() {
+  for (const id of ['tako', 'nori', 'momo']) {
+    const el = document.createElement('div'); el.className = 'perso'
+    el.innerHTML = `<div class="nom"><b>${PERSOS[id].nom}</b><span>52 colonnes · en volume</span></div>
+      <canvas class="grand"></canvas>
+      <div class="petits"><figure><canvas class="bulle"></canvas>bulle · 96 px</figure><figure><canvas class="portrait"></canvas>fil · 32 px</figure></div>`
+    $('#scene').appendChild(el)
+    const g = new Rendu(el.querySelector('.grand'), id, { cols: 52 })
+    el.querySelector('.grand').addEventListener('click', () => { g.tour = T })
+    rendus.push(g, new Rendu(el.querySelector('.bulle'), id, { cols: 26, vue: 'bulle' }), new Rendu(el.querySelector('.portrait'), id, { cols: 12, vue: 'portrait' }))
+  }
+  $('#humeurs').innerHTML = HUMEURS.map(h => `<span data-h="${h}" style="--c: var(--${h})" class="${h === HUMEUR ? 'on' : ''}">${NOMS_H[h]}</span>`).join('')
+  document.documentElement.style.setProperty('--c', `var(--${HUMEUR})`)
+}
+function bascule(sel, f) {
+  $(sel).addEventListener('click', e => {
+    const s = e.target.closest('span'); if (!s) return
+    if (sel !== '#humeurs') for (const x of $(sel).children) x.classList.toggle('on', x === s)
+    f(Object.values(s.dataset)[0])
+  })
+}
+let AUTO = false
+bascule('#humeurs', h => { AUTO = false; for (const x of $('#auto').children) x.classList.toggle('on', x.dataset.a === 'non'); changer(h) })
+bascule('#auto', v => { AUTO = v === 'oui'; T_AUTO = T })
+bascule('#mode', m => { MODE = m })
+bascule('#theme', t => { THEME = t; document.documentElement.classList.toggle('clair', t === 'clair') })
+let T_AUTO = 0
+
+// pour les captures : ?theme=clair&mode=encre&humeur=bosse&t=1.2 (&depuis=0.2 pour voir un pouf)
+const Q = new URLSearchParams(location.search)
+if (Q.get('humeur')) HUMEUR = Q.get('humeur')
+if (Q.get('avant')) AVANT = Q.get('avant')
+if (Q.get('mode')) MODE = Q.get('mode')
+if (Q.get('theme') === 'clair') { THEME = 'clair'; document.documentElement.classList.add('clair') }
+
+document.fonts.load('20px Mono').then(() => {
+  construire()
+  for (const [s, v] of [['#mode', MODE], ['#theme', THEME]]) for (const x of $(s).children) x.classList.toggle('on', Object.values(x.dataset)[0] === v)
+  const fige = Q.get('t'), reduit = matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (fige && Q.get('depuis')) T_CHANGE = +fige - +Q.get('depuis')
+  let dernier = 0, impair = false
+  function boucle(ms) {
+    requestAnimationFrame(boucle)
+    if (ms - dernier < 1000 / 24) return
+    dernier = ms
+    T = fige ? +fige : reduit ? 0 : ms / 1000
+    if (AUTO && T - T_AUTO > 4.5) { T_AUTO = T; changer(HUMEURS[(HUMEURS.indexOf(HUMEUR) + 1) % HUMEURS.length]) }
+    const d0 = performance.now()
+    // les petites vues (bulle, portrait) une image sur deux : la page en montre neuf à la fois
+    impair = !impair
+    for (const r of rendus) if (r.vue === 'entier' || impair || fige) r.dessiner(T)
+    if (Q.has('perf')) $('h1').textContent = Math.round(performance.now() - d0) + ' ms par image'
+  }
+  requestAnimationFrame(boucle)
+})
+window.addEventListener('resize', () => rendus.forEach(r => r.dim = false))
+</script>
+</body>
+</html>

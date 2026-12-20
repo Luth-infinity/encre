@@ -637,6 +637,9 @@ export default function Panneau(): JSX.Element {
   // La police choisie dans les réglages : posée sur la racine, les styles suivent.
   const police = etat?.reglages.police
   useEffect(() => { if (police) document.documentElement.dataset.police = police }, [police])
+  // Le style, posé pendant le rendu et non après : les portraits lus dans ce même rendu suivent aussitôt.
+  const style = etat?.reglages.style
+  if (style && document.documentElement.dataset.style !== style) document.documentElement.dataset.style = style
 
   // On réveille l'avatar qu'on voit : changer de compte change le mot.
   const idAvatar = avatarDe(etat?.comptes.find((c) => c.actif)?.avatar).id

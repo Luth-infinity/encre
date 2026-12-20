@@ -12,7 +12,7 @@ import { avatarActif, avatarDu } from './comptes'
 
 type Stock = Omit<Reglages, 'cleGroq' | 'cleGemini' | 'cleEleven'>
 
-const DEFAUT: Stock = { voix: VOIX[0].id, voixPerso: [], veille: false, suite: true, demarrage: true, modele: 'auto', modeleEleven: 'rapide', voixAvatars: {}, police: 'bricolage' }
+const DEFAUT: Stock = { voix: VOIX[0].id, voixPerso: [], veille: false, suite: true, demarrage: true, modele: 'auto', modeleEleven: 'rapide', voixAvatars: {}, police: 'bricolage', style: 'argile' }
 
 const fichier = (): string => join(app.getPath('userData'), 'reglages.json')
 
@@ -40,6 +40,7 @@ function charger(): Stock {
   if (!['auto', 'sonnet', 'opus'].includes(stock.modele)) stock.modele = DEFAUT.modele
   if (!['rapide', 'naturel'].includes(stock.modeleEleven)) stock.modeleEleven = DEFAUT.modeleEleven
   if (!['bricolage', 'space', 'inter'].includes(stock.police)) stock.police = DEFAUT.police
+  if (!['argile', 'ascii'].includes(stock.style)) stock.style = DEFAUT.style
   if (!existe('groq')) heriterCle()
   return stock
 }

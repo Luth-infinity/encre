@@ -542,6 +542,8 @@ function brancher(): void {
     const r = reglages.modifier(reste)
     if ('demarrage' in reste) appliquerDemarrage(r)
     if ('voix' in reste) void prechaufferAttentes({ voix: r.voix, dossier: '' })
+    // La bulle et les mini-bulles ne suivent pas l'état : rechargées, elles relisent le style.
+    if ('style' in reste) for (const f of [laBulle(), ...lesMinis()]) f?.webContents.reload()
     publierEtat()
   })
   // La clé Gemini : enregistrée, Tako passe à une voix Gemini ; retirée, il revient à Edge.

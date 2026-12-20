@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Encre · thème ASCII</title>
+<style>
+@font-face { font-family: 'Mono'; src: url('cascadia-mono.ttf') format('truetype'); font-weight: 200 700; }
+:root {
+  --bg: #E8EAEC; --panel: #F4F6F7; --ink: #0B0C0E; --soft: #646A70; --line: #9EA5AC; --acc: #6E56D6; --sel: #E2DBFB;
+  --add: #12703A; --del: #A3202D;
+  --oeil: #1E1236;
+  --repos: #8F78EC; --ecoute: #2F86F0; --reflechit: #E2468F; --bosse: #F07A16; --accord: #C99700; --fini: #17A85A; --note: #5A5AE0;
+}
+body.sombre {
+  --bg: #0B0B0E; --panel: #131318; --ink: #ECE8FF; --soft: #8E89A8; --line: #4A4660; --acc: #C9BCFF; --sel: #2B2542;
+  --add: #72E09D; --del: #FF8D96;
+  --oeil: transparent;
+  --repos: #B7A6F5; --ecoute: #6DB3FF; --reflechit: #FF7DBA; --bosse: #FF9A3C; --accord: #FFC933; --fini: #3DDC84; --note: #9A9AFF;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.55 Mono, Consolas, monospace; overflow: hidden; }
+.g { font: 13px/16px Mono, Consolas, monospace; white-space: pre; }
+.gg { font: 11px/13px Mono, Consolas, monospace; white-space: pre; }
+/* les persos : une grille plus fine que l'interface, sinon les yeux tiennent dans deux cases */
+.av { font: 7px/8.4px Mono, Consolas, monospace; white-space: pre; }
+.av-l { font: 9px/10.8px Mono, Consolas, monospace; white-space: pre; }
+.av-s { font: 5px/6px Mono, Consolas, monospace; white-space: pre; }
+.av-xs { font: 4px/4.8px Mono, Consolas, monospace; white-space: pre; }
+
+/* barre du haut et pied */
+.haut, .pied { position: fixed; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; z-index: 5; }
+.haut { top: 0; } .pied { bottom: 0; }
+.haut .marque { color: var(--soft); }
+.haut .marque b { color: var(--ink); font-weight: 700; }
+
+.slide { position: absolute; inset: 56px 28px 56px 28px; display: none; grid-template-columns: 360px 1fr; gap: 40px; align-items: center; }
+.slide.on { display: grid; }
+.slide.plein { grid-template-columns: 1fr; justify-items: center; }
+.texte .num { color: var(--soft); }
+.texte h1 { font-size: 26px; line-height: 1.25; font-weight: 700; margin: 6px 0 14px; white-space: pre-wrap; }
+.texte p { color: var(--soft); margin-bottom: 10px; }
+.texte p b { color: var(--ink); font-weight: 700; }
+.texte ul { list-style: none; margin: 6px 0 12px; }
+.texte li { margin: 4px 0; padding-left: 2ch; text-indent: -2ch; }
+.texte li::before { content: '› '; color: var(--acc); }
+.demo { display: flex; gap: 32px; align-items: center; justify-content: center; flex-wrap: wrap; min-width: 0; }
+.col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.legende { color: var(--soft); font-size: 12px; }
+.ecran { position: relative; overflow: hidden; }
+.ecran .dessous { position: absolute; }
+.ecran .dessus { position: relative; }
+
+/* balisage des écrans */
+.b { color: var(--line); } .b2 { color: var(--soft); }
+.s { color: var(--soft); } .a { color: var(--acc); } .i { color: var(--ink); font-weight: 700; }
+.add { color: var(--add); } .del { color: var(--del); }
+.sel { background: var(--sel); color: var(--ink); }
+.btn, [data-act] { cursor: pointer; }
+.btn:hover, [data-act]:hover { background: var(--sel); }
+.pri { color: var(--acc); font-weight: 700; }
+.appuye { background: var(--acc); color: var(--panel); }
+.cur { animation: cligne 1s steps(1) infinite; color: var(--acc); }
+@keyframes cligne { 50% { opacity: 0; } }
+.h-repos { color: var(--repos); } .h-ecoute { color: var(--ecoute); } .h-reflechit { color: var(--reflechit); }
+.h-bosse { color: var(--bosse); } .h-accord { color: var(--accord); } .h-fini { color: var(--fini); } .h-note { color: var(--note); }
+
+.choix { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.choix span { padding: 0 1ch; cursor: pointer; color: var(--soft); }
+.choix span:hover { background: var(--sel); }
+.choix span.on { color: var(--ink); background: var(--sel); }
+.choix span.on::before { content: '['; color: var(--acc); }
+.choix span.on::after { content: ']'; color: var(--acc); }
+.choix span:not(.on)::before, .choix span:not(.on)::after { content: ' '; }
+
+.tuiles { display: grid; grid-template-columns: repeat(4, auto); gap: 18px 26px; }
+.tuile { display: flex; flex-direction: column; gap: 6px; }
+.tuile .t { color: var(--ink); font-weight: 700; }
+.panneau-fond { background: var(--panel); }
+
+/* direction hybride : l'interface actuelle, l'ASCII seulement pour les persos */
+.hybride { width: 250px; height: 352px; background: #F4F6F7; color: #0B0C0E; border-radius: 18px; border: 1px solid #DDE1E4; font-family: 'Segoe UI', system-ui, sans-serif; padding: 14px; position: relative; overflow: hidden; }
+body.sombre .hybride { background: #17181C; color: #F2F3F5; border-color: #2A2D32; }
+.hybride .t1 { font-size: 13px; font-weight: 600; }
+.hybride .t2 { font-size: 19px; font-weight: 600; margin: 40px 0 12px; text-align: center; }
+.hybride .champ { border: 1px solid #C4CACF; border-radius: 99px; padding: 6px 12px; font-size: 12px; color: #646A70; background: #fff; }
+body.sombre .hybride .champ { background: #202227; border-color: #4A4F57; color: #A9AFB5; }
+.hybride pre { position: absolute; right: 12px; bottom: 12px; }
+.papier { --bg: #E8EAEC; --panel: #F4F6F7; --ink: #0B0C0E; --soft: #646A70; --line: #9EA5AC; --acc: #6E56D6; --sel: #E2DBFB; background: var(--panel); color: var(--ink); }
+.phosphore { --bg: #0B0B0E; --panel: #131318; --ink: #ECE8FF; --soft: #8E89A8; --line: #4A4660; --acc: #C9BCFF; --sel: #2B2542; background: var(--panel); color: var(--ink); }
+</style>
+</head>
+<body class="sombre">
+<div class="haut">
+  <span class="marque"><b>ENCRE</b> / thème ASCII / présentation</span>
+  <span class="choix" id="bascules">
+    <span data-act="theme:clair">Clair</span><span data-act="theme:sombre" class="on">Sombre</span>
+    <span class="s">·</span>
+    <span data-act="mode:encre">Encre</span><span data-act="mode:couleur" class="on">Couleur</span>
+  </span>
+</div>
+
+<!-- 0 · couverture -->
+<section class="slide plein" data-titre="Couverture">
+  <div class="col" style="gap:26px">
+    <div style="display:flex;align-items:center;gap:40px">
+      <pre class="g" id="logo" style="font-size:16px;line-height:18px"></pre>
+      <canvas class="av-l" id="cov-av"></canvas>
+    </div>
+    <div class="texte" style="text-align:center;max-width:640px">
+      <h1 class="deco">Toute l’interface d’Encre, en caractères.</h1>
+      <p>Cadres, avatars, bulle, animations : rien que des lettres et des signes, comme dans un terminal, sans perdre ce qui rend Encre vivant. Flèches ← → pour avancer, Clair / Sombre et Encre / Couleur en haut à droite.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 1 · principes -->
+<section class="slide" data-titre="Principes">
+  <div class="texte">
+    <p class="num">01 · principes</p>
+    <h1 class="deco">Quatre règles, pas une de plus.</h1>
+    <ul>
+      <li><b>Une seule police, mono.</b> Tout tombe sur la grille : un caractère = une case.</li>
+      <li><b>Les cadres sont dessinés</b> avec ╭─╮ │ ╰─╯, plus aucune bordure CSS.</li>
+      <li><b>Une rampe d’encre</b> « .,:;-=+*oxO#%@ » pour tout ce qui est image : avatars, ouverture, attentes.</li>
+      <li><b>La couleur sert l’humeur</b>, et seulement elle. Le reste est encre et gris.</li>
+    </ul>
+    <p>Pas de dégradé, pas de halo, pas de lueur « néon » : le phosphore reste plat.</p>
+  </div>
+  <div class="demo"><pre class="g panneau-fond" id="specimen"></pre></div>
+</section>
+
+<!-- 2 · avatars -->
+<section class="slide" data-titre="Avatars">
+  <div class="texte">
+    <p class="num">02 · les avatars</p>
+    <h1 class="deco">Tako, Nori et Momo, en caractères.</h1>
+    <p>Ce ne sont pas des dessins refaits : ce sont <b>leurs vraies vidéos en argile</b>, converties image par image. Chaque humeur garde son geste et son <b>pouf d’entrée</b>.</p>
+    <p><b>Couleur</b> : chaque case prend la teinte de l’argile. <b>Encre</b> : seulement le relief, d’une couleur. Bascule en haut à droite.</p>
+    <p>Chaque case garde <b>la teinte de l’argile en fond</b> et une lettre par-dessus : de loin on reconnaît le perso, de près on voit les caractères. Les yeux sont repérés à part pour toujours se lire.</p>
+    <p>Poids : 4,4 Mo pour les trois persos et leurs 13 vidéos chacun.</p>
+  </div>
+  <div class="demo" style="flex-direction:column">
+    <div style="display:flex;gap:18px">
+      <div class="col"><canvas class="av" id="av-tako"></canvas><span class="legende">Tako</span></div>
+      <div class="col"><canvas class="av" id="av-nori"></canvas><span class="legende">Nori</span></div>
+      <div class="col"><canvas class="av" id="av-momo"></canvas><span class="legende">Momo</span></div>
+    </div>
+    <div class="choix humeurs" data-cible="avatars"></div>
+  </div>
+</section>
+
+<!-- 3 · bulle -->
+<section class="slide" data-titre="La bulle">
+  <div class="texte">
+    <p class="num">03 · la bulle</p>
+    <h1 class="deco">Un rond de caractères qui dit ce qui se passe.</h1>
+    <p>Au repos, <b>gros plan du visage</b>. Pendant une action, l’avatar <b>recule</b> pour montrer son geste, comme aujourd’hui.</p>
+    <ul>
+      <li><b>repos</b> : des points qui respirent</li>
+      <li><b>écoute</b> : une onde ≈ qui fait le tour</li>
+      <li><b>réfléchit</b> : une comète @#*+. qui tourne</li>
+      <li><b>bosse</b> : un chargement ▓░ en anneau</li>
+      <li><b>accord</b> : des ! qui clignotent</li>
+      <li><b>note</b> : un trait ~ qui s’écrit</li>
+    </ul>
+  </div>
+  <div class="demo" style="flex-direction:column;gap:22px">
+    <div style="display:flex;gap:34px;align-items:center">
+      <div class="col"><canvas class="av" id="bu-tako"></canvas><span class="legende">Tako</span></div>
+      <div class="col"><canvas class="av" id="bu-nori"></canvas><span class="legende">Nori</span></div>
+      <div class="col"><canvas class="av" id="bu-momo"></canvas><span class="legende">Momo</span></div>
+    </div>
+    <div class="choix humeurs" data-cible="bulles"></div>
+    <div class="col"><canvas class="av-s" id="bu-petite"></canvas><span class="legende">à la vraie taille de la bulle (96 px)</span></div>
+  </div>
+</section>
+
+<!-- 4 · accueil -->
+<section class="slide" data-titre="Accueil">
+  <div class="texte">
+    <p class="num">04 · l’accueil</p>
+    <h1 class="deco">Le panneau s’ouvre en tache d’encre.</h1>
+    <p>Un clic sur la bulle : l’encre <b>se répand depuis la bulle</b>, puis se resserre en texte. Environ 0,6 s.</p>
+    <p>Le perso guette depuis le coin, comme aujourd’hui. Le champ est une pilule de caractères, le curseur un bloc █ qui clignote.</p>
+    <p><span class="btn a" data-act="rejouer:accueil">[ Rejouer l’ouverture ]</span></p>
+  </div>
+  <div class="demo"><div class="ecran panneau-fond" id="ec-accueil"><canvas class="av-s dessous" id="ec-accueil-av"></canvas><pre class="g dessus" id="ec-accueil-tx"></pre></div></div>
+</section>
+
+<!-- 5 · conversation -->
+<section class="slide" data-titre="Conversation">
+  <div class="texte">
+    <p class="num">05 · une conversation</p>
+    <h1 class="deco">Un vrai tour, de la demande au « fini ».</h1>
+    <ul>
+      <li>Ta demande dans un cadre lavande</li>
+      <li>Les étapes regroupées, qui défilent en braille ⠹</li>
+      <li>La carte d’autorisation et son diff en + / -</li>
+      <li>La réponse en Markdown : titres soulignés, tableaux en traits</li>
+      <li>« Fait en… » et les réponses proposées en [ boutons ]</li>
+    </ul>
+    <p>La bulle à droite suit l’humeur en direct.</p>
+    <p><span class="btn a" data-act="rejouer:conv">[ Rejouer ]</span></p>
+  </div>
+  <div class="demo">
+    <div class="ecran panneau-fond"><pre class="g" id="ec-conv"></pre></div>
+    <div class="col"><canvas class="av" id="conv-bulle"></canvas><span class="legende" id="conv-humeur">repos</span></div>
+  </div>
+</section>
+
+<!-- 6 · palette -->
+<section class="slide" data-titre="Palette">
+  <div class="texte">
+    <p class="num">06 · tous les projets (Ctrl+K)</p>
+    <h1 class="deco">Les cartes de projets, en cadres.</h1>
+    <p>Même organisation que la palette actuelle : <b>en cours</b> en haut, les projets de la semaine en cartes, le reste rangé. Les sujets sont des <b>[ puces ]</b>.</p>
+    <p>Le point ● d’un projet prend la couleur de son humeur : orange s’il travaille, jaune s’il attend ton accord.</p>
+  </div>
+  <div class="demo"><div class="ecran panneau-fond"><pre class="g" id="ec-palette"></pre></div></div>
+</section>
+
+<!-- 7 · réglages -->
+<section class="slide" data-titre="Réglages">
+  <div class="texte">
+    <p class="num">07 · les réglages</p>
+    <h1 class="deco">Tout est cliquable ici, essaie.</h1>
+    <p>Onglets soulignés en ═, choix en (•), interrupteurs en [ ━━● ].</p>
+    <p>Le thème ASCII serait un <b>style</b> à côté de « Argile », indépendant de <b>clair / sombre</b> : on peut avoir l’ASCII en clair. Le choix « Thème » ici change vraiment la page.</p>
+  </div>
+  <div class="demo"><div class="ecran panneau-fond"><pre class="g" id="ec-reglages"></pre></div></div>
+</section>
+
+<!-- 8 · micro-animations -->
+<section class="slide plein" data-titre="Animations">
+  <div class="col" style="gap:18px">
+    <div class="texte" style="text-align:center"><p class="num">08 · les petites animations</p><h1 class="deco">Tout ce qui bouge.</h1></div>
+    <div class="tuiles" id="tuiles"></div>
+  </div>
+</section>
+
+<!-- 9 · directions -->
+<section class="slide" data-titre="Directions">
+  <div class="texte">
+    <p class="num">09 · jusqu’où aller</p>
+    <h1 class="deco">Trois façons de le faire.</h1>
+    <p><b>A · Papier</b> : encre noire sur gris clair, très calme, se lit comme un document.</p>
+    <p><b>B · Phosphore</b> : le même en sombre, encre lavande. Ce qu’on voit depuis le début.</p>
+    <p><b>C · Hybride</b> : l’interface actuelle, et l’ASCII <b>seulement pour les persos</b> et les animations.</p>
+    <p>Ma reco : <b>A et B sont un seul thème</b> qui suit clair / sombre de Windows. C est plus prudent mais perd l’effet « tout en caractères » que tu demandes.</p>
+  </div>
+  <div class="demo" style="gap:22px">
+    <div class="col"><div class="ecran papier"><pre class="g" id="dir-a"></pre></div><span class="legende">A · Papier</span></div>
+    <div class="col"><div class="ecran phosphore"><pre class="g" id="dir-b"></pre></div><span class="legende">B · Phosphore</span></div>
+    <div class="col"><div class="hybride"><div class="t1">● Libre ▾</div><div class="t2">Qu’est-ce qu’on fait ?</div><div class="champ">Demande à Momo…</div><canvas class="av-xs" id="dir-c"></canvas></div><span class="legende">C · Hybride</span></div>
+  </div>
+</section>
+
+<!-- 10 · plan -->
+<section class="slide" data-titre="Pour l’intégrer">
+  <div class="texte">
+    <p class="num">10 · pour l’intégrer</p>
+    <h1 class="deco">Ce que ça demande dans l’app.</h1>
+    <p>Rien n’est encore branché : cette page est une maquette. Si tu valides une direction, voilà le plan.</p>
+  </div>
+  <div class="demo"><pre class="g panneau-fond" id="plan"></pre></div>
+</section>
+
+<div class="pied"><pre class="g" id="pied"></pre><span class="legende" id="pied-titre"></span></div>
+
+<script src="frames.js"></script>
+<script>
+'use strict'
+const D = window.ASCII, AC = D.cols, AR = D.rows
+const HUMEURS = ['repos', 'ecoute', 'reflechit', 'bosse', 'accord', 'note', 'fini']
+const NOMS_H = { repos: 'repos', ecoute: 'écoute', reflechit: 'réfléchit', bosse: 'bosse', accord: 'accord', note: 'note', fini: 'fini' }
+const NOMS_P = { tako: 'Tako', nori: 'Nori', momo: 'Momo' }
+const FACE = { tako: D.tako.face, nori: D.nori.face, momo: D.momo.face }
+const MILIEU = [AC / 2 - 0.5, AR / 2 - 0.5]
+const RAMPE = ' .,:;-=+*oxO#%@'
+let MODE = 'couleur', CLAIR = false
+const $ = (s) => document.querySelector(s)
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const hcol = (h) => `var(--${h})`
+const temps = () => performance.now() / 1000
+
+/* ---------- balisage : {classe|texte} ou {classe@action|texte} ---------- */
+const RX = /\{([\w.-]+)(?:@([^|}]+))?\|([^}]*)\}/g
+function L(s) {
+  let html = '', txt = '', last = 0
+  s.replace(RX, (m, c, act, t, off) => {
+    const avant = s.slice(last, off)
+    html += esc(avant) + `<span class="${c.replace(/\./g, ' ')}"${act ? ` data-act="${act}"` : ''}>${esc(t)}</span>`
+    txt += avant + t; last = off + m.length; return m
+  })
+  const fin = s.slice(last); html += esc(fin); txt += fin
+  return { html, txt, len: [...txt].length }
+}
+const lon = (s) => L(s).len
+const pad = (s, n) => s + ' '.repeat(Math.max(0, n - lon(s)))
+const droite = (a, b, n) => a + ' '.repeat(Math.max(1, n - lon(a) - lon(b))) + b
+const centre = (s, n) => { const k = Math.max(0, Math.floor((n - lon(s)) / 2)); return pad(' '.repeat(k) + s, n) }
+const vide = (n) => ' '.repeat(n)
+function cadre(lignes, w, titre = '', cls = 'b', dr = '') {
+  const n = w - 2 - (titre ? lon(titre) + 3 : 0) - (dr ? lon(dr) + 3 : 0)
+  const haut = `{${cls}|╭${titre ? '─ ' : ''}}` + titre + `{${cls}|${titre ? ' ' : ''}${'─'.repeat(Math.max(0, n))}${dr ? ' ' : ''}}` + dr + `{${cls}|${dr ? ' ─' : ''}╮}`
+  return [haut, ...lignes.map((l) => `{${cls}|│} ` + pad(l, w - 4) + ` {${cls}|│}`), `{${cls}|╰${'─'.repeat(w - 2)}╯}`]
+}
+// deux colonnes de cadres côte à côte (même largeur visible par ligne)
+function cote(a, b, sep = ' ') {
+  const n = Math.max(a.length, b.length), wa = lon(a[0]), wb = lon(b[0]), r = []
+  for (let i = 0; i < n; i++) r.push((a[i] ?? vide(wa)) + sep + (b[i] ?? vide(wb)))
+  return r
+}
+function rendre(el, lignes) { el.innerHTML = lignes.map((l) => L(l).html).join('\n') }
+
+/* ---------- avatars : les vidéos converties ---------- */
+const joueurs = []
+class Avatar {
+  constructor(el, perso, o = {}) {
+    Object.assign(this, { el, perso, w: o.w || AC, h: o.h || AR, masque: o.masque, extra: o.extra, zooms: o.zooms, pas: o.pas || 1 })
+    const z0 = this.zooms ? this.zooms.repos : [o.s || 1, [o.cx ?? AC / 2 - 0.5, o.cy ?? AR / 2 - 0.5]]
+    this.s = z0[0]; this.cx = z0[1][0]; this.cy = z0[1][1]; this.cible = z0
+    this.mettre(o.humeur || 'repos'); joueurs.push(this)
+  }
+  mettre(h) {
+    const v = D[this.perso]; this.humeur = h
+    this.seq = v[h + '-entree'] ? [v[h + '-entree'], v[h]] : [v[h]]; this.k = 0; this.i = 0
+    if (this.zooms) this.cible = this.zooms[h] || this.zooms.action
+  }
+  tick() {
+    const v = this.seq[this.k]
+    this.dessiner(v.f[this.i], v.pal)
+    this.i++
+    if (this.i >= v.f.length) { this.i = 0; if (this.k < this.seq.length - 1) this.k++ }
+    const [s, [cx, cy]] = this.cible, e = 0.2
+    this.s += (s - this.s) * e; this.cx += (cx - this.cx) * e; this.cy += (cy - this.cy) * e
+  }
+  dessiner([ch, co], pal) {
+    // Canvas plutôt que texte : chaque case a un fond teinté sans jour entre
+    // les lignes, et pas de franges ClearType sur des lettres de 7 px.
+    // Le fond porte la forme (on reconnaît le perso de loin), la lettre
+    // porte la matière (on voit que c'est de l'ASCII de près).
+    const cv = this.el, T = this.taille || (this.taille = TAILLES[cv.className.split(' ')[0]] || 7)
+    const cw = T * 0.6, lh = T * 1.2, dpr = devicePixelRatio || 1
+    if (!this.dim) { this.dim = 1; cv.width = Math.ceil(this.w * cw * dpr); cv.height = Math.ceil(this.h * lh * dpr); cv.style.width = this.w * cw + 'px'; cv.style.height = this.h * lh + 'px' }
+    const g = cv.getContext('2d'), t = temps(), rgb = palRgb(pal)
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, cv.width, cv.height)
+    g.font = `${T}px Mono, Consolas, monospace`; g.textBaseline = 'top'
+    const fondPapier = CLAIR, encreRgb = couleurCss('--ink')
+    for (let y = 0; y < this.h; y++) {
+      const y0 = Math.floor(y * lh), y1 = Math.floor((y + 1) * lh)
+      for (let x = 0; x < this.w; x++) {
+        const x0 = Math.floor(x * cw), x1 = Math.floor((x + 1) * cw)
+        const ex = this.extra && this.extra(x, y, t)
+        if (ex) { g.fillStyle = resoudre(ex[1]); g.fillText(ex[0], x * cw, y * lh); continue }
+        if (this.masque && !this.masque(x, y)) continue
+        const sx = Math.round(this.cx + (x - this.w / 2 + 0.5) * this.s), sy = Math.round(this.cy + (y - this.h / 2 + 0.5) * this.s)
+        if (sx < 0 || sx >= AC || sy < 0 || sy >= AR) continue
+        const k = sy * AC + sx, c = ch[k]
+        if (c === ' ') continue
+        if (co[k] === 'y') {
+          // yeux : un creux sur fond sombre, un aplat d'encre sur papier
+          if (fondPapier) { g.fillStyle = '#1E1236'; g.fillRect(x0, y0, x1 - x0, y1 - y0) }
+          continue
+        }
+        const p = MODE === 'couleur' ? rgb[parseInt(co[k], 36)] : encreRgb
+        const bord = c === '.' ? 0.5 : 1
+        g.fillStyle = `rgba(${p[0]},${p[1]},${p[2]},${(fondPapier ? 0.55 : 0.45) * bord * (MODE === 'couleur' ? 1 : 0.35)})`
+        g.fillRect(x0, y0, x1 - x0, y1 - y0)
+        g.fillStyle = fondPapier ? `rgb(${p.map((v) => Math.round(v * 0.55 + 0x1E * 0.45)).join(',')})` : `rgb(${p.map((v) => Math.min(255, Math.round(v * 1.15))).join(',')})`
+        g.fillText(c, x * cw, y * lh)
+      }
+    }
+  }
+}
+const TAILLES = { av: 7, 'av-l': 9, 'av-s': 5, 'av-xs': 4 }
+const cachePal = new Map()
+function palRgb(pal) {
+  if (!cachePal.has(pal)) cachePal.set(pal, pal.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))))
+  return cachePal.get(pal)
+}
+// le canvas ne lit pas les variables CSS : on les résout à la main
+function resoudre(c) {
+  const m = /^var\((--[\w-]+)\)$/.exec(c || '')
+  return m ? getComputedStyle(document.body).getPropertyValue(m[1]).trim() : c
+}
+function couleurCss(nom) {
+  const v = getComputedStyle(document.body).getPropertyValue(nom).trim()
+  return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16))
+}
+
+/* ---------- la bulle : anneau de caractères par humeur ---------- */
+function anneau(h, a, t) {
+  const A = (a + Math.PI / 2 + 4 * Math.PI) % (2 * Math.PI), col = hcol(h)
+  switch (h) {
+    case 'repos': return [Math.sin(A * 5 - t * 1.4) > 0.72 ? '•' : '·', col]
+    case 'ecoute': { const v = Math.sin(A * 8 - t * 7); return [v > 0.4 ? '≈' : v > -0.4 ? '~' : '-', col] }
+    case 'reflechit': { const p = ((t * 3.2 - A) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); return [p < 0.3 ? '@' : p < 0.7 ? '#' : p < 1.2 ? '*' : p < 1.9 ? '+' : p < 2.8 ? '.' : '·', col] }
+    case 'bosse': { const s = Math.floor(A / (2 * Math.PI) * 18); return [(s + Math.floor(t * 10)) % 18 < 11 ? '▓' : '░', col] }
+    case 'accord': return [Math.floor(t * 2.4) % 2 ? '!' : '·', col]
+    case 'fini': return [Math.sin(A * 6 + t * 5) > 0 ? '*' : '+', col]
+    case 'note': { const p = (t * 0.7) % 1; return [A / (2 * Math.PI) < p ? '~' : '·', col] }
+  }
+}
+function creerBulle(el, perso, w = 46, h = 23) {
+  const cx = w / 2 - 0.5, cy = h / 2 - 0.5, rx = w / 2 - 0.5, ry = h / 2 - 0.5
+  const dans = (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0
+  const bord = new Set(), interieur = new Set()
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!dans(x, y)) continue
+    if (!dans(x + 1, y) || !dans(x - 1, y) || !dans(x, y + 1) || !dans(x, y - 1)) bord.add(y * w + x); else interieur.add(y * w + x)
+  }
+  const sRepos = Math.max(1, 40 / (w - 4)), sAction = AC / (w - 6)
+  const av = new Avatar(el, perso, {
+    w, h, zooms: { repos: [sRepos, [FACE[perso][0], FACE[perso][1] + 2]], action: [sAction, MILIEU] },
+    masque: (x, y) => interieur.has(y * w + x),
+    extra: (x, y, t) => bord.has(y * w + x) ? anneau(av.humeur, Math.atan2((y - cy) * 2, x - cx), t) : null,
+  })
+  return av
+}
+
+/* ---------- petits effets ---------- */
+const ALEA = '.,:;-=+*oxO#%@/\\|<>[]'
+function decoder(el, final, duree = 700) {
+  const t0 = performance.now(), lettres = [...final], fin = lettres.map(() => Math.random() * duree)
+  const pas = () => {
+    const dt = performance.now() - t0
+    el.textContent = lettres.map((c, i) => (c === ' ' || c === '\n' || dt > fin[i]) ? c : ALEA[(Math.random() * ALEA.length) | 0]).join('')
+    if (dt < duree) requestAnimationFrame(pas); else el.textContent = final
+  }
+  pas()
+}
+const bruit = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s) }
+// tache d'encre : part de (ox, oy), révèle le texte derrière son bord
+function encre(el, lignes, ox, oy, duree, puis) {
+  const plats = lignes.map((l) => [...L(l).txt]), w = Math.max(...plats.map((p) => p.length)), h = plats.length
+  const dmax = Math.hypot(Math.max(ox, w - ox), Math.max(oy, h - oy) * 2) + 10, t0 = performance.now()
+  const pas = () => {
+    const p = Math.min(1, (performance.now() - t0) / duree), r = (1 - (1 - p) ** 3) * dmax
+    let out = ''
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = Math.hypot(x - ox, (y - oy) * 2) + bruit(x, y) * 7
+        if (d < r - 7) out += plats[y][x] ?? ' '
+        else if (d < r) out += RAMPE[Math.min(RAMPE.length - 1, Math.round((r - d) / 7 * (RAMPE.length - 1)) + 3)]
+        else out += ' '
+      }
+      out += '\n'
+    }
+    el.textContent = out
+    if (p < 1) requestAnimationFrame(pas); else puis && puis()
+  }
+  pas()
+}
+const BRAILLE = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+const tour = (s, v = 10) => s[Math.floor(temps() * v) % s.length]
+
+/* ---------- 0 · couverture ---------- */
+const LETTRES = {
+  E: ['█████', '█    ', '████ ', '█    ', '█████'], N: ['█   █', '██  █', '█ █ █', '█  ██', '█   █'],
+  C: [' ████', '█    ', '█    ', '█    ', ' ████'], R: ['████ ', '█   █', '████ ', '█  █ ', '█   █'],
+}
+const LOGO = [0, 1, 2, 3, 4].map((r) => 'ENCRE'.split('').map((c) => LETTRES[c][r].replace(/█/g, '██').replace(/ /g, '  ')).join('  ')).join('\n')
+new Avatar($('#cov-av'), 'tako')
+
+/* ---------- 1 · spécimen ---------- */
+function specimen() {
+  const t = temps(), w = 56, l = []
+  l.push('{s|POLICE}  Cascadia Mono, une case par caractère')
+  l.push('  {i|Aa Bb Cc 0123456789 → ← ↑ ↓ ▾ › • · …}')
+  l.push('')
+  l.push('{s|RAMPE D’ENCRE}  du blanc à l’encre pleine')
+  let onde = ''
+  for (let x = 0; x < 50; x++) { const v = (Math.sin(x * 0.28 - t * 3) + 1) / 2; onde += RAMPE[Math.round(v * (RAMPE.length - 1))] }
+  l.push('  ' + RAMPE.split('').join(' '))
+  l.push('  {a|' + onde + '}')
+  l.push('')
+  l.push('{s|CADRES}')
+  const c1 = cadre(['un panneau', '{s|une carte}'], 20, '{i|Titre}'), c2 = cadre(['{s|Demande à Tako…}{cur|█}'], 26, '', 'b2')
+  cote(c1, c2, '   ').forEach((x) => l.push('  ' + x))
+  l.push('')
+  l.push('{s|HUMEURS}  la seule couleur de l’interface')
+  for (const h of HUMEURS) {
+    const r = anneau(h, (temps() * 2) % 6.28, t)
+    l.push(`  {h-${h}|███ ${r[0]}}  ` + pad(NOMS_H[h], 11) + `{s|${{ repos: 'lavande', ecoute: 'bleu', reflechit: 'rose', bosse: 'orange', accord: 'jaune, la bulle clignote', note: 'indigo', fini: 'vert, 6 s puis repos' }[h]}}`)
+  }
+  rendre($('#specimen'), cadre(l.map((x) => pad(x, w - 4)), w, '{i|Spécimen}'))
+}
+
+/* ---------- 2 · avatars ---------- */
+const avatars = ['tako', 'nori', 'momo'].map((p) => new Avatar($('#av-' + p), p))
+
+/* ---------- 3 · bulles ---------- */
+const bulles = ['tako', 'nori', 'momo'].map((p) => creerBulle($('#bu-' + p), p))
+bulles.push(creerBulle($('#bu-petite'), 'tako', 32, 16))
+
+function boutonsHumeurs(el, cibles) {
+  el.innerHTML = HUMEURS.map((h, i) => `<span class="${i ? '' : 'on'}" data-h="${h}">${NOMS_H[h]}</span>`).join('')
+  el.addEventListener('click', (e) => {
+    const h = e.target.dataset.h; if (!h) return
+    el.querySelectorAll('span').forEach((s) => s.classList.toggle('on', s.dataset.h === h))
+    cibles.forEach((c) => c.mettre(h))
+  })
+}
+boutonsHumeurs(document.querySelector('[data-cible=avatars]'), avatars)
+boutonsHumeurs(document.querySelector('[data-cible=bulles]'), bulles)
+
+/* ---------- 4 · accueil ---------- */
+const W = 52, IN = W - 4
+function reglette() { return droite('{s|◇} Tout auto {s|▾}   {s|◇} Auto {s|▾}', '{s|Limites} {a|▓▓▓}{s|░░░░░} 38 %', IN) }
+function champ(texte, nom, w = IN) {
+  const contenu = texte ? texte + '{cur|█}' : `{s|Demande à ${nom}…}`
+  return cadre([droite('{s|+}  ' + contenu, '{a|(↑)}', w - 4)], w, '', 'b2')
+}
+let accTexte = '', accPret = false
+function ecranAccueil() {
+  const l = [droite('{a|●} {i|Libre} {s|▾}', '{s|···}', IN)]
+  for (let i = 0; i < 8; i++) l.push('')
+  l.push(centre('{i|Qu’est-ce qu’on fait ?}', IN), '', ...champ(accTexte, 'Momo'))
+  l.push(centre('{s|Dans} Libre {s|›} Général {s|▾}', IN))
+  while (l.length < 36) l.push('')
+  l.push(reglette())
+  return cadre(l, W)
+}
+const accAv = new Avatar($('#ec-accueil-av'), 'momo')
+$('#ec-accueil-av').style.cssText = `right: 6px; top: ${37 * 16 - AR * 6}px`
+const PHRASES = ['Fais le point sur mes mails', 'Range les captures du bureau', 'Explique-moi ce dépôt']
+async function ouvrirAccueil() {
+  accPret = false; accTexte = ''
+  $('#ec-accueil-av').style.visibility = 'hidden'
+  encre($('#ec-accueil-tx'), ecranAccueil(), 50, 38, 900, () => { accPret = true; $('#ec-accueil-av').style.visibility = 'visible'; rendre($('#ec-accueil-tx'), ecranAccueil()) })
+}
+let accTok = 0
+async function taperAccueil() {
+  const tok = ++accTok, sl = (ms) => new Promise((r, j) => setTimeout(() => tok === accTok ? r() : j(0), ms))
+  try {
+    await sl(1600)
+    for (let n = 0; ; n++) {
+      const ph = PHRASES[n % PHRASES.length]
+      for (let i = 1; i <= ph.length; i++) { accTexte = ph.slice(0, i); await sl(55) }
+      await sl(1600)
+      for (let i = ph.length; i >= 0; i--) { accTexte = ph.slice(0, i); await sl(18) }
+      await sl(700)
+    }
+  } catch { }
+}
+
+/* ---------- 5 · conversation ---------- */
+let chat = [], convChamp = '', convTok = 0, convH = 'repos'
+const convBulle = creerBulle($('#conv-bulle'), 'tako')
+function moi(texte) {
+  const w = Math.min(IN - 6, lon(texte) + 4)
+  return cadre([texte], w, '', 'a').map((l) => vide(IN - w) + l)
+}
+function ecranConv() {
+  const corps = chat.flatMap((x) => typeof x === 'function' ? x() : [x])
+  const H = 30, vu = corps.slice(-H)
+  while (vu.length < H) vu.unshift('')
+  const l = [droite('{h-' + convH + '|●} {i|Client · Refonte du site} {s|▾}', '{s|+   ···}', IN), `{b|${'─'.repeat(IN)}}`, ...vu, '', ...champ(convChamp, 'Tako'), reglette()]
+  return cadre(l, W)
+}
+function humeurConv(h) { convH = h; convBulle.mettre(h); $('#conv-humeur').textContent = NOMS_H[h]; $('#conv-humeur').className = 'legende h-' + h }
+async function jouerConv() {
+  const tok = ++convTok, sl = (ms) => new Promise((r, j) => setTimeout(() => tok === convTok ? r() : j(0), ms))
+  chat = []; convChamp = ''; humeurConv('repos')
+  try {
+    await sl(700)
+    const dem = 'Ajoute un mode sombre au site'
+    for (let i = 1; i <= dem.length; i++) { convChamp = dem.slice(0, i); await sl(45) }
+    await sl(400); convChamp = ''
+    chat.push(...moi(dem), '')
+    humeurConv('reflechit')
+    let etat = () => `{s|${tour(BRAILLE)}} {s|réfléchit…}`
+    chat.push(() => [`{h-${convH}|◉} {i|Tako}  ` + etat()])
+    await sl(1800)
+    humeurConv('bosse')
+    const etapes = ['Lit globals.css', 'Cherche « couleur » dans site/', 'Lit header.tsx']
+    let n = 0, lab = ''
+    etat = () => `{s|${tour(BRAILLE)} au travail}`
+    chat.push(() => [`  {s|▸} ${n} étape${n > 1 ? 's' : ''} {s|· ${lab}}`])
+    for (const e of etapes) { n++; lab = e; await sl(950) }
+    humeurConv('accord'); etat = () => '{h-accord|attend ton accord}'
+    let presse = false
+    const carte = () => cadre([
+      '{s|site/app/globals.css}', '',
+      '{del|-  --fond: #FFFFFF;}', '{add|+  --fond: light-dark(#FFF, #0D0E10);}', '{add|+  --encre: light-dark(#0B0C0E, #ECE8FF);}', '',
+      (presse ? '{appuye|[ Autoriser ]}' : '{btn.pri|[ Autoriser ]}') + '  {btn|[ Toujours ]}  {btn|[ Refuser ]}',
+    ], IN, '{h-accord|Tako veut modifier un fichier}', 'h-accord')
+    chat.push('', carte)
+    await sl(2300); presse = true; await sl(450)
+    chat.splice(chat.indexOf(carte), 1, '  {add|✓} {s|Autorisé · globals.css modifié}')
+    humeurConv('bosse'); etat = () => `{s|${tour(BRAILLE)} au travail}`
+    for (const e of ['Modifie header.tsx', 'Lance npm run build']) { n++; lab = e; await sl(950) }
+    lab = 'build ok'; etat = () => ''
+    chat.push('')
+    const reponse = [
+      '{i|Mode sombre ajouté}', '{a|══════════════════}',
+      'Le site suit maintenant le thème du système,', 'et une bascule permet de le forcer.', '',
+      '  {a|›} variables de couleur dans globals.css', '  {a|›} bascule ◐ dans l’en-tête', '',
+      '{b|┌────────────────┬────────┐}', '{b|│} Fichier        {b|│} Lignes {b|│}', '{b|├────────────────┼────────┤}', '{b|│} globals.css    {b|│} {add|+18}    {b|│}', '{b|│} header.tsx     {b|│} {add|+9} {del|-2}  {b|│}', '{b|└────────────────┴────────┘}',
+    ]
+    for (const ligne of reponse) {
+      const plat = L(ligne).txt, idx = chat.length
+      for (let i = 1; i <= plat.length; i += 3) { chat[idx] = '{s|' + plat.slice(0, i).replace(/[{}]/g, '') + '}'; await sl(14) }
+      chat[idx] = ligne
+    }
+    humeurConv('fini')
+    chat.push('', '{s|Fait en 6 s · Opus 5.5 · mémoire 32 k}', '', '{btn|[ Montre-moi le résultat ]} {btn|[ Publie ]}', '{btn|[ Garde le clair par défaut ]}')
+    await sl(6000); humeurConv('repos')
+  } catch { }
+}
+
+/* ---------- 6 · palette ---------- */
+let palRech = ''
+function ecranPalette() {
+  const l = []
+  l.push(...cadre([droite('{s|›} ' + (palRech ? palRech : '{s|Chercher un projet, un sujet…}') + '{cur|█}', '{s|Ctrl+K}', IN - 4)], IN, '', 'b2'))
+  l.push('', '{s|EN COURS}')
+  l.push(...cadre([
+    droite(`{h-bosse|●} {i|Client · Refonte du site}`, '{s|à l’instant}', IN - 4),
+    '{sel|[ Général ]} {btn|[ Mode sombre ]} {btn|[ Pied ]} {s|+2}',
+    `{h-bosse|${tour(BRAILLE)} Tako travaille sur « Mode sombre »}`,
+  ], IN, '', 'b'))
+  l.push(...cadre([
+    droite(`{h-accord|●} {i|Atelier · Catalogue}`, '{s|3 min}', IN - 4),
+    '{btn|[ Général ]} {btn|[ Fiches produit ]}',
+    `{h-accord|${Math.floor(temps() * 2.4) % 2 ? '!' : '·'} Nori attend ton accord}`,
+  ], IN, '', 'b'))
+  l.push('', '{s|CETTE SEMAINE}')
+  const c1 = cadre([`{s|●} {i|Notes perso}`, '{btn|[ Général ]}', '{s|hier}'], 23), c2 = cadre([`{s|●} {i|Site vitrine}`, '{btn|[ Général ]} {s|+1}', '{s|lundi}'], 23)
+  l.push(...cote(c1, c2, '  '))
+  const c3 = cadre([`{s|●} {i|Scripts}`, '{btn|[ Général ]}', '{s|samedi}'], 23), c4 = cadre([`{s|●} {i|Voyage}`, '{btn|[ Général ]} {s|+3}', '{s|vendredi}'], 23)
+  l.push(...cote(c3, c4, '  '))
+  l.push('', droite('{s|4 projets rangés}', '{s|▾}', IN), `{b|${'─'.repeat(IN)}}`)
+  l.push('{a|*} Libre   {s|+} Lier un dossier   {s|+} Nouveau projet')
+  while (l.length < 38) l.splice(l.length - 2, 0, '')
+  rendre($('#ec-palette'), cadre(l, W, '{i|Tous les projets}'))
+}
+
+/* ---------- 7 · réglages ---------- */
+const R = { onglet: 'Général', modele: 'Auto', style: 'ASCII', theme: 'Sombre', demarrer: true, animees: true, reduites: false }
+function bascule(on, act) { return on ? `{a@${act}|[ ━━● ]}` : `{s@${act}|[ ●━━ ]}` }
+function segments(liste, choisi, cle) { return liste.map((x) => x === choisi ? `{sel@${cle}:${x}|[ ${x} ]}` : `{s@${cle}:${x}|  ${x}  }`).join('') }
+function ecranReglages() {
+  const l = []
+  const ong = ['Général', 'Outils', 'Voix', 'Comptes']
+  let tabs = '', sous = ''
+  for (const o of ong) {
+    const on = o === R.onglet
+    tabs += (on ? `{i@onglet:${o}|${o}}` : `{s@onglet:${o}|${o}}`) + '   '
+    sous += (on ? `{a|${'═'.repeat(o.length)}}` : vide(o.length)) + '   '
+  }
+  l.push(tabs, sous, '')
+  if (R.onglet !== 'Général') {
+    l.push('{s|(maquette : seul l’onglet Général est rempli)}')
+  } else {
+    l.push('{s|MODÈLE}')
+    const carte = (nom, aide) => cadre([`${R.modele === nom ? '{a|(•)}' : '{s|( )}'} {i@modele:${nom}|${nom}}`, `{s|${aide}}`], 15, '', R.modele === nom ? 'a' : 'b')
+    let ligne = cote(cote(carte('Auto', 'il choisit'), carte('Sonnet', 'rapide')), carte('Opus', 'réfléchit'))
+    l.push(...ligne, '')
+    l.push('{s|APPARENCE}')
+    l.push(droite('Style', segments(['Argile', 'ASCII'], R.style, 'style'), IN))
+    l.push(droite('Thème', segments(['Système', 'Clair', 'Sombre'], R.theme, 'thm'), IN))
+    l.push(droite('Police', '{b|[} Cascadia Mono       {s|▾} {b|]}', IN), '')
+    l.push('{s|ANIMATIONS}')
+    l.push(droite('Avatars animés', bascule(R.animees, 'bas:animees'), IN))
+    l.push(droite('Animations réduites', bascule(R.reduites, 'bas:reduites'), IN))
+    l.push('{s|  coupe la tache d’encre et les comètes,}', '{s|  garde les humeurs en couleur fixe}', '')
+    l.push('{s|DÉMARRAGE}')
+    l.push(droite('Démarrer avec Windows', bascule(R.demarrer, 'bas:demarrer'), IN))
+  }
+  while (l.length < 36) l.push('')
+  rendre($('#ec-reglages'), cadre(l, W, '{i|Réglages}', 'b', '{s|← fil}'))
+}
+
+/* ---------- 8 · tuiles ---------- */
+const POUF = [
+  ['           ', '           ', '     *     ', '           ', '           '],
+  ['           ', '    \\|/    ', '   --*--   ', '    /|\\    ', '           '],
+  ['  .  |  .  ', '   \\ | /   ', ' --  @  -- ', '   / | \\   ', '  \'  |  \'  '],
+  [' .   :   . ', '  .     .  ', ':   (O)   :', '  \'     \'  ', ' \'   :   \' '],
+  ['  .     .  ', '    ___    ', '.  |≡≡≡|  .', '   |___|   ', '  \'     \'  '],
+  ['           ', '    ___    ', '   |≡≡≡|   ', '   |___|   ', '           '],
+]
+const tuiles = [
+  ['Ouverture du panneau', 'la tache d’encre part de la bulle'],
+  ['Attentes', 'quatre façons de dire « je travaille »'],
+  ['Barre d’appel', 'la voix en barres, pendant l’écoute'],
+  ['Pouf de BD', 'un accessoire apparaît (ici, le carnet)'],
+  ['Titre qui se décode', 'à chaque nouvelle réponse'],
+  ['Ctrl+Tab', 'les derniers fils, Ctrl relâché ouvre'],
+  ['Limites', 'la jauge passe en orange à 80 %'],
+  ['Copier', 'le bloc de code et son retour'],
+]
+$('#tuiles').innerHTML = tuiles.map(([t, d], i) => `<div class="tuile"><span class="t">${t}</span><pre class="g panneau-fond" id="tu-${i}"></pre><span class="legende">${d}</span></div>`).join('')
+const TW = 30
+const tuileMini = cadre([droite('{a|●} {i|Libre} {s|▾}', '{s|···}', TW - 4), '', centre('{i|Qu’est-ce qu’on fait ?}', TW - 4), '', ...cadre(['{s|Demande…}'], TW - 4, '', 'b2'), '', '', ''], TW)
+let tuileOuv = 0
+function tuilesTick() {
+  const t = temps(), T = (el) => $('#tu-' + el)
+  // 0 : ouverture, rejouée toutes les 4 s
+  if (t - tuileOuv > 4) { tuileOuv = t; encre(T(0), tuileMini, TW - 2, tuileMini.length - 1, 900, () => rendre(T(0), tuileMini)) }
+  // 1 : attentes
+  const p = Math.floor(t * 8)
+  const barre = (() => { const n = 12, pos = Math.abs((p % (2 * (n - 3))) - (n - 3)); return '[' + '░'.repeat(pos) + '▓▓▓' + '░'.repeat(n - 3 - pos) + ']' })()
+  rendre(T(1), [pad('', TW), `{h-reflechit|${tour(BRAILLE)}} réfléchit…`, '', `{h-bosse|${tour('▖▘▝▗', 6)}} lit 3 fichiers`, '', `{h-bosse|${barre}}`, '', `{h-note|${tour(['.    ', '.o   ', '.oO  ', '.oO@ ', ' oO@ ', '  O@ ', '   @ ', '     '], 7)}} écrit ses notes`, ''].map((x) => pad(x, TW)))
+  // 2 : barre d'appel
+  let onde = ''
+  for (let x = 0; x < 20; x++) { const v = Math.abs(Math.sin(x * 0.7 + t * 6) * Math.sin(x * 0.23 - t * 2.3)); onde += '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(v * 8))] }
+  rendre(T(2), [pad('', TW), ...cadre([`{h-ecoute|◉ ${onde}}`, droite('{h-ecoute|Écoute…}', '{s|[✕]} {a|[↑]}', TW - 4)], TW, '', 'h-ecoute'), '', '{s|Échap annule · ↑ envoie}', '', ''].map((x) => pad(x, TW)))
+  // 3 : pouf
+  const k = Math.min(POUF.length - 1, Math.floor((t * 8) % 24))
+  rendre(T(3), ['', '', ...POUF[k].map((x) => centre(`{h-note|${x}}`, TW)), '', '', ''].map((x) => pad(x, TW)))
+  // 5 : ctrl+tab
+  const fils = ['Refonte · Mode sombre', 'Refonte · Général', 'Catalogue · Fiches', 'Libre']
+  const sel = Math.floor(t * 1.2) % fils.length
+  rendre(T(5), cadre(fils.map((f, i) => i === sel ? `{sel|› ${pad(f, TW - 6)}}` : '  ' + f).concat(['', '{s|Ctrl+Tab · Ctrl relâché}', '']), TW))
+  // 6 : jauge
+  const v = (t * 0.12) % 1, n = Math.round(v * 16), cls = v > 0.8 ? 'h-bosse' : 'a'
+  rendre(T(6), ['', `Limite 5 h`, `{${cls}|${'▓'.repeat(n)}}{s|${'░'.repeat(16 - n)}} ${String(Math.round(v * 100)).padStart(3)} %`, '', 'Semaine', `{a|${'▓'.repeat(5)}}{s|${'░'.repeat(11)}}  31 %`, '', v > 0.8 ? '{h-bosse|remonte sous le champ}' : '', ''].map((x) => pad(x, TW)))
+  // 7 : copier
+  const copie = (t % 4) > 2
+  rendre(T(7), cadre(['{s|npm run build}', '{s|npx electron .}', '', droite('', copie ? '{h-fini|[ Copié ✓ ]}' : '{btn|[ Copier ]}', TW - 4), '', '', ''], TW, '{s|bash}'))
+}
+let decodeT = 0
+function tuileDecode() {
+  const el = $('#tu-4')
+  if (!el.firstChild || temps() - decodeT > 3.2) {
+    decodeT = temps()
+    const fin = ['', 'Mode sombre ajouté', '══════════════════', '', 'Le site suit le thème', 'du système.', '', '', ''].map((x) => x.padEnd(TW)).join('\n')
+    decoder(el, fin, 650)
+  }
+}
+
+/* ---------- 9 · directions ---------- */
+const DW = 32
+function mini(nom) {
+  const l = [droite('{a|●} {i|Libre} {s|▾}', '{s|···}', DW - 4)]
+  for (let i = 0; i < 3; i++) l.push('')
+  l.push(centre('{i|Qu’est-ce qu’on fait ?}', DW - 4), '', ...cadre([`{s|Demande à ${nom}…}`], DW - 4, '', 'b2'))
+  while (l.length < 20) l.push('')
+  return cadre(l, DW)
+}
+rendre($('#dir-a'), mini('Momo')); rendre($('#dir-b'), mini('Momo'))
+new Avatar($('#dir-c'), 'momo')
+// les persos des directions A et B, posés dans le coin des mini-panneaux
+for (const id of ['dir-a', 'dir-b']) {
+  const pre = document.createElement('canvas'); pre.className = 'av-xs'; pre.style.cssText = 'position:absolute;right:8px;bottom:18px'
+  $('#' + id).parentElement.style.position = 'relative'; $('#' + id).parentElement.appendChild(pre)
+  new Avatar(pre, 'momo')
+}
+
+/* ---------- 10 · plan ---------- */
+rendre($('#plan'), cadre([
+  '{s|ÉTAPES}', '',
+  '{a|[ ]} Réglages › Apparence : {i|Argile | ASCII},',
+  '    indépendant de clair / sombre',
+  '{a|[ ]} {i|ascii.css} : police mono, cadres dessinés',
+  '    en caractères par une petite fonction qui',
+  '    mesure chaque bloc (les composants ne bougent pas)',
+  '{a|[ ]} Avatars : {i|convertit.py} dans la chaîne',
+  '    d’export, vidéos → images ASCII (4,4 Mo)',
+  '{a|[ ]} Bulle : anneau en caractères par humeur',
+  '    (canvas 2D, toujours pas de WebGL)',
+  '{a|[ ]} Animations : tache d’encre, braille, pouf',
+  '{a|[ ]} « Animations réduites » respectées',
+  '{a|[ ]} Lecteurs d’écran : ils lisent le texte,',
+  '    jamais l’art (aria-hidden)',
+  '{a|[ ]} Vérif : petit panneau et plein écran,',
+  '    clair et sombre, les trois persos',
+  '{a|[ ]} Site : un aperçu du thème dans le journal',
+  '', '{s|À TRANCHER AVEC TOI}', '',
+  '{a|?} Direction A+B, ou C (hybride)',
+  '{a|?} Avatars en couleur ou en encre seule',
+  '{a|?} La bulle aussi en ASCII, ou seulement le panneau',
+], 56, '{i|Plan}'))
+
+/* ---------- navigation ---------- */
+const slides = [...document.querySelectorAll('.slide')]
+let cur = 0
+const entree = {
+  0: () => { $('#logo').textContent = ''; decoder($('#logo'), LOGO, 1100) },
+  4: () => { ouvrirAccueil(); taperAccueil() },
+  5: () => jouerConv(),
+}
+function aller(i) {
+  cur = (i + slides.length) % slides.length
+  slides.forEach((s, k) => s.classList.toggle('on', k === cur))
+  location.hash = cur
+  const h = slides[cur].querySelector('h1.deco'); if (h) { h.dataset.f ??= h.textContent; decoder(h, h.dataset.f, 500) }
+  entree[cur] && entree[cur]()
+  const n = slides.length
+  rendre($('#pied'), [`{btn@prec|[←]} {btn@suiv|[→]}  ${String(cur + 1).padStart(2, '0')} / ${n}  {a|${'■'.repeat(cur + 1)}}{s|${'□'.repeat(n - cur - 1)}}`])
+  $('#pied-titre').textContent = slides[cur].dataset.titre
+}
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === ' ') aller(cur + 1); if (e.key === 'ArrowLeft') aller(cur - 1) })
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return
+  const [a, v] = el.dataset.act.split(':')
+  if (a === 'suiv') aller(cur + 1)
+  else if (a === 'prec') aller(cur - 1)
+  else if (a === 'theme') { document.body.classList.toggle('sombre', v === 'sombre'); R.theme = v === 'sombre' ? 'Sombre' : 'Clair'; majBascules() }
+  else if (a === 'mode') { MODE = v; majBascules() }
+  else if (a === 'rejouer') { v === 'conv' ? jouerConv() : (ouvrirAccueil(), taperAccueil()) }
+  else if (a === 'onglet') R.onglet = v
+  else if (a === 'modele') R.modele = v
+  else if (a === 'style') R.style = v
+  else if (a === 'thm') { R.theme = v; const sombre = v === 'Sombre' || (v === 'Système' && matchMedia('(prefers-color-scheme: dark)').matches); document.body.classList.toggle('sombre', sombre); majBascules() }
+  else if (a === 'bas') R[v] = !R[v]
+})
+function majBascules() {
+  CLAIR = !document.body.classList.contains('sombre')
+  document.querySelectorAll('#bascules [data-act]').forEach((s) => {
+    const [a, v] = s.dataset.act.split(':')
+    s.classList.toggle('on', a === 'theme' ? document.body.classList.contains('sombre') === (v === 'sombre') : MODE === v)
+  })
+}
+
+/* ---------- boucle : 12 images/s comme les vidéos ---------- */
+setInterval(() => {
+  for (const p of joueurs) if (p.el.offsetParent !== null || p.el.closest('.slide.on')) p.tick()
+  if (cur === 1) specimen()
+  if (cur === 4 && accPret) rendre($('#ec-accueil-tx'), ecranAccueil())
+  if (cur === 5) rendre($('#ec-conv'), ecranConv())
+  if (cur === 6) ecranPalette()
+  if (cur === 7) ecranReglages()
+  if (cur === 8) { tuilesTick(); tuileDecode() }
+}, 1000 / 12)
+
+const params = new URLSearchParams(location.search)
+if (params.get('theme') === 'clair') document.body.classList.remove('sombre')
+if (params.get('mode')) MODE = params.get('mode')
+majBascules()
+aller(parseInt(location.hash.slice(1)) || 0)
+</script>
+</body>
+</html>

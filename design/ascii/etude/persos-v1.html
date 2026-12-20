@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Encre · persos ASCII en volume</title>
+<style>
+@font-face { font-family: 'Mono'; src: url('cascadia-mono.ttf') format('truetype'); font-weight: 200 700; }
+:root {
+  --bg: #0B0B0E; --panel: #131318; --ink: #ECE8FF; --soft: #8E89A8; --line: #4A4660; --sel: #2B2542;
+  --repos: #B7A6F5; --ecoute: #6DB3FF; --reflechit: #FF7DBA; --bosse: #FF9A3C; --accord: #FFC933; --fini: #3DDC84; --note: #9A9AFF;
+}
+html.clair {
+  --bg: #E8EAEC; --panel: #F4F6F7; --ink: #0B0C0E; --soft: #646A70; --line: #9EA5AC; --sel: #E2DBFB;
+  --repos: #8F78EC; --ecoute: #2F86F0; --reflechit: #E2468F; --bosse: #F07A16; --accord: #C99700; --fini: #17A85A; --note: #5A5AE0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.5 'Mono', monospace; }
+header { display: flex; align-items: center; gap: 26px; padding: 18px 26px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+h1 { font-size: 13px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+.choix { display: flex; gap: 0; border: 1px solid var(--line); }
+.choix span { padding: 3px 10px; cursor: pointer; color: var(--soft); user-select: none; }
+.choix span.on { background: var(--sel); color: var(--ink); }
+.choix span[data-h].on { color: var(--c); }
+main { padding: 26px; }
+.scene { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+.perso { border: 1px solid var(--line); background: var(--panel); padding: 13px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.perso canvas.grand { width: 100%; max-width: 440px; aspect-ratio: 1; cursor: pointer; }
+.perso .nom { align-self: stretch; display: flex; justify-content: space-between; color: var(--soft); }
+.perso .nom b { color: var(--ink); font-weight: 600; }
+.petits { display: flex; align-items: flex-end; gap: 22px; margin-top: 4px; }
+.petits figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--soft); font-size: 11px; }
+.bulle { width: 96px; height: 96px; border-radius: 50%; box-shadow: 0 0 0 3px var(--c); background: var(--bg); }
+.portrait { width: 32px; height: 32px; border-radius: 50%; background: var(--bg); }
+p.aide { color: var(--soft); max-width: 900px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>╭ persos en volume ╮</h1>
+  <div class="choix" id="humeurs"></div>
+  <div class="choix" id="mode"><span data-m="couleur" class="on">Couleur</span><span data-m="encre">Encre</span></div>
+  <div class="choix" id="theme"><span data-t="sombre" class="on">Sombre</span><span data-t="clair">Clair</span></div>
+</header>
+<main>
+  <p class="aide">Chaque perso est un petit volume calculé en direct, puis traduit en blocs : la lumière choisit le caractère (█ éclairé, ▓ ▒ ░ dans l’ombre), les yeux sont des aplats francs. Clic sur un perso : il fait un tour complet.</p>
+  <div class="scene" id="scene"></div>
+</main>
+<script>
+'use strict'
+/* ---------- petits outils de vecteurs ---------- */
+const V = (x, y, z) => [x, y, z]
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const len = a => Math.hypot(a[0], a[1], a[2])
+const norm = a => mul(a, 1 / (len(a) || 1))
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x
+const mix = (a, b, t) => a + (b - a) * t
+const smin = (a, b, k) => { const h = clamp(.5 + .5 * (b - a) / k, 0, 1); return mix(b, a, h) - k * h * (1 - h) }
+
+function ellipsoide(p, c, r) {
+  const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2]
+  return (Math.hypot(x, y, z) - 1) * Math.min(r[0], r[1], r[2])
+}
+// segment aux rayons qui s'amincissent (assez juste pour des bras)
+function bras(p, a, b, ra, rb) {
+  const pa = sub(p, a), ba = sub(b, a)
+  const h = clamp(dot(pa, ba) / dot(ba, ba), 0, 1)
+  return len(sub(pa, mul(ba, h))) - mix(ra, rb, h)
+}
+function chaine(p, pts, rs) {
+  let d = 1e9
+  for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, bras(p, pts[i], pts[i + 1], rs[i], rs[i + 1]))
+  return d
+}
+
+/* ---------- les trois volumes ----------
+   Chaque perso rend { d, m } : distance et matière. Le visage n'est pas un volume :
+   il est peint sur la tête au moment de colorier (voir visage()). */
+const PERSOS = {
+  tako: {
+    nom: 'Tako', tete: { c: V(0, .32, 0), r: V(.82, .74, .76) },
+    cadre: { y: .05, demi: 1.25 }, gros: { y: .34, demi: .78 },
+    couleurs: { corps: ['#2A1C5E', '#A58BF0', '#E6DCFF'], bras: ['#24184F', '#9478E6', '#D9CCFF'] },
+    sdf(p, a) {
+      const t = this.tete
+      let d = ellipsoide(p, t.c, t.r), m = 'corps'
+      for (let i = 0; i < 8; i++) {
+        const th = i * Math.PI / 4 + Math.PI / 8
+        const dir = V(Math.cos(th), 0, Math.sin(th))
+        const o = Math.sin(a.t * a.vague + i * 1.3) * .14 * a.ampli
+        const p0 = V(dir[0] * .42, -.12, dir[2] * .42)
+        const p1 = add(p0, add(mul(dir, .30), V(0, -.36, 0)))
+        const p2 = add(p1, add(mul(dir, .28 + o * .5), V(0, -.14 + o, 0)))
+        const p3 = add(p2, add(mul(dir, .06), V(0, .16 + o * .6, 0)))
+        const db = chaine(p, [p0, p1, p2, p3], [.2, .15, .1, .075])
+        if (db < d) m = 'bras'
+        d = smin(d, db, .12)
+      }
+      return { d, m }
+    },
+  },
+  nori: {
+    nom: 'Nori', tete: { c: V(0, .3, 0), r: V(.92, .74, .92) },
+    cadre: { y: -.05, demi: 1.3 }, gros: { y: .28, demi: .8 },
+    couleurs: { corps: ['#16285E', '#7FA6FF', '#DCE8FF'], bras: ['#132350', '#6D93F0', '#C9DAFF'], fil: ['#1A2C66', '#9CB8FF', '#E4EDFF'] },
+    sdf(p, a) {
+      const s = 1 + Math.sin(a.t * a.vague * .5) * .05 * a.ampli
+      const c = this.tete.c, r = V(this.tete.r[0] * s, this.tete.r[1] / s, this.tete.r[2] * s)
+      const ang = Math.atan2(p[2], p[0])
+      const bord = c[1] - .3 + Math.cos(ang * 9) * .06
+      let d = Math.max(ellipsoide(p, c, r), bord - p[1]), m = 'corps'
+      // filaments fins autour du bord
+      for (let i = 0; i < 7; i++) {
+        const th = i * Math.PI * 2 / 7 + .3
+        const x = Math.cos(th) * .62 * s, z = Math.sin(th) * .62 * s
+        const pts = [V(x, bord + .02, z)]
+        for (let k = 1; k <= 3; k++) {
+          const o = Math.sin(a.t * a.vague - k * .9 + i) * .1 * k * a.ampli
+          pts.push(V(x * (1 - k * .05) + o, bord - k * .33, z + o * .5))
+        }
+        const df = chaine(p, pts, [.055, .05, .045, .04])
+        if (df < d) { d = df; m = 'fil' }
+      }
+      // bras frisés au milieu
+      for (let i = 0; i < 3; i++) {
+        const x0 = (i - 1) * .26
+        const pts = [V(x0, -.05, .1)]
+        for (let k = 1; k <= 4; k++) {
+          const o = Math.sin(a.t * a.vague * 1.3 - k * 1.4 + i * 2) * .13 * a.ampli
+          pts.push(V(x0 + o, -.05 - k * .22, .1 + Math.cos(k + i) * .06))
+        }
+        const db = chaine(p, pts, [.12, .1, .09, .08, .06])
+        if (db < d) m = 'bras'
+        d = smin(d, db, .06)
+      }
+      return { d, m }
+    },
+  },
+  momo: {
+    nom: 'Momo', tete: { c: V(0, .32, 0), r: V(.92, .66, .74) },
+    cadre: { y: .0, demi: 1.3 }, gros: { y: .32, demi: .86 },
+    couleurs: { corps: ['#5A1832', '#F59ABA', '#FFE2EC'], bras: ['#5A1832', '#F59ABA', '#FFE2EC'], branchie: ['#5C0A2E', '#F2558C', '#FFB8D2'], ventre: ['#6A2A40', '#FFC6D8', '#FFF0F5'] },
+    sdf(p, a) {
+      const t = this.tete
+      let d = ellipsoide(p, t.c, t.r), m = 'corps'
+      // corps, ventre et pattes
+      const dc = ellipsoide(p, V(0, -.42, -.02), V(.52, .46, .46))
+      d = smin(d, dc, .18)
+      for (const sx of [-1, 1]) {
+        const dp = bras(p, V(sx * .36, -.55, .18), V(sx * .52, -.78, .42), .12, .1)
+        d = smin(d, dp, .08)
+        // trois branchies de chaque côté, qui ondulent
+        for (let k = 0; k < 3; k++) {
+          const base = V(sx * .7, .62 - k * .26, -.05)
+          const o = Math.sin(a.t * a.vague + k + sx) * .07 * a.ampli
+          const bout = V(sx * (1.12 + (k === 1 ? .1 : 0)), .92 - k * .36 + o, -.1)
+          const db = bras(p, base, bout, .09, .13)
+          if (db < d) { d = db; m = 'branchie' }
+        }
+      }
+      // le ventre : devant le corps, plus clair
+      if (m === 'corps' && p[1] < -.15 && p[2] > .15) m = 'ventre'
+      return { d, m }
+    },
+  },
+}
+
+/* ---------- humeurs : chacune est un mouvement ---------- */
+const HUMEURS = ['repos', 'ecoute', 'reflechit', 'bosse', 'accord', 'note', 'fini']
+const NOMS_H = { repos: 'Repos', ecoute: 'Écoute', reflechit: 'Réfléchit', bosse: 'Bosse', accord: 'Ton accord', note: 'Notes', fini: 'Fini' }
+function pose(h, t) {
+  const a = { t, yaw: 0, pitch: 0, roll: 0, dy: 0, vague: 1.6, ampli: 1, regardX: 0, regardY: 0, cligne: 1, joie: 0 }
+  // clignement toutes les ~3,4 s
+  const c = (t % 3.4) / 3.4
+  if (c > .955) a.cligne = Math.abs(c - .977) / .022
+  switch (h) {
+    case 'repos':
+      a.yaw = Math.sin(t * .5) * .45; a.dy = Math.sin(t * 1.4) * .03; a.regardX = Math.sin(t * .5) * .3; break
+    case 'ecoute':
+      a.roll = .22 + Math.sin(t * 1.2) * .04; a.yaw = -.25; a.regardX = -.2; a.dy = Math.sin(t * 2) * .02; a.vague = 1; a.ampli = .6; break
+    case 'reflechit':
+      a.yaw = .35 + Math.sin(t * .7) * .12; a.pitch = -.18; a.regardX = .5; a.regardY = .6; a.vague = .8; a.ampli = .5; break
+    case 'bosse':
+      a.yaw = Math.sin(t * 3) * .15; a.pitch = .12; a.regardY = -.4; a.dy = Math.abs(Math.sin(t * 6)) * .05; a.vague = 6; a.ampli = 1.3; break
+    case 'accord':
+      a.yaw = Math.sin(t * 1.3) * .2; a.dy = Math.abs(Math.sin(t * 3.2)) * .14; a.regardY = .2; a.vague = 3; break
+    case 'note':
+      a.pitch = .25 + Math.sin(t * 4) * .03; a.regardY = -.7; a.regardX = Math.sin(t * 2.2) * .4; a.vague = 2.2; a.ampli = .7; break
+    case 'fini': {
+      // un saut et un tour complet, puis on souffle
+      const u = (t % 2.6) / 2.6
+      a.dy = u < .5 ? Math.sin(u * 2 * Math.PI) * .32 : 0
+      a.yaw = u < .5 ? (u * 2) * Math.PI * 2 : 0
+      a.joie = 1; a.vague = 4; break
+    }
+  }
+  return a
+}
+
+/* ---------- rotation de la pose ---------- */
+function versModele(p, a) {
+  let [x, y, z] = [p[0], p[1] - a.dy, p[2]]
+  // roulis, tangage, lacet (dans l'ordre inverse de la pose)
+  let c = Math.cos(-a.roll), s = Math.sin(-a.roll); [x, y] = [x * c - y * s, x * s + y * c]
+  c = Math.cos(-a.pitch); s = Math.sin(-a.pitch); [y, z] = [y * c - z * s, y * s + z * c]
+  c = Math.cos(-a.yaw); s = Math.sin(-a.yaw); [x, z] = [x * c + z * s, -x * s + z * c]
+  return [x, y, z]
+}
+function versMonde(n, a) {
+  let [x, y, z] = n, c, s
+  c = Math.cos(a.yaw); s = Math.sin(a.yaw); [x, z] = [x * c + z * s, -x * s + z * c]
+  c = Math.cos(a.pitch); s = Math.sin(a.pitch); [y, z] = [y * c - z * s, y * s + z * c]
+  c = Math.cos(a.roll); s = Math.sin(a.roll); [x, y] = [x * c - y * s, x * s + y * c]
+  return [x, y, z]
+}
+
+/* ---------- le visage, peint sur la tête ----------
+   On le lit sur la direction depuis le centre de la tête : il tient sur la
+   courbure et suit les rotations sans être un volume. */
+function visage(perso, q, a) {
+  const t = perso.tete
+  const u = norm(sub(q, t.c))
+  if (u[2] < .35) return null
+  // coordonnées « à plat » sur la face avant
+  const fx = Math.atan2(u[0], u[2]) * 1.15, fy = Math.asin(clamp(u[1], -1, 1)) * 1.15
+  const ox = a.regardX * .05, oy = a.regardY * .04
+  for (const sx of [-1, 1]) {
+    const ex = sx * .34 + ox, ey = .14 + oy
+    const dx = (fx - ex) / .13, dy = (fy - ey) / (.22 * Math.max(a.cligne, .14))
+    if (dx * dx + dy * dy < 1) {
+      if (a.cligne > .5 && (fx - ex + .05) ** 2 + (fy - ey - .09) ** 2 < .06 ** 2) return 'reflet'
+      return 'oeil'
+    }
+    // joues
+    if (((fx - sx * .6) / .13) ** 2 + ((fy + .08) / .08) ** 2 < 1) return 'joue'
+  }
+  // sourire : petit arc sous les yeux (plus grand quand c'est fini)
+  const w = a.joie ? .2 : .15
+  if (Math.abs(fx) < w && Math.abs(fy + .2 + (a.joie ? .03 : 0) + fx * fx * 2) < .06 + (a.joie ? .03 : 0)) return 'bouche'
+  return null
+}
+
+/* ---------- les glyphes, mis à la taille exacte d'une case ---------- */
+const RAMPE = ['░', '▒', '▓', '█']
+const atlas = new Map()
+let caseGlyphe = null
+function glyphe(g, couleur, w, h) {
+  const cle = g + couleur + w + 'x' + h
+  let c = atlas.get(cle)
+  if (c) return c
+  if (!caseGlyphe) {
+    // on mesure le pavé plein une fois : tous les blocs tiennent dans ce même cadre
+    const m = document.createElement('canvas'); m.width = 120; m.height = 200
+    const x = m.getContext('2d'); x.font = '160px Mono'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'
+    x.fillText('█', 10, 160)
+    const d = x.getImageData(0, 0, 120, 200).data
+    let x0 = 120, y0 = 200, x1 = 0, y1 = 0
+    for (let j = 0; j < 200; j++) for (let i = 0; i < 120; i++) if (d[(j * 120 + i) * 4 + 3] > 128) { x0 = Math.min(x0, i); y0 = Math.min(y0, j); x1 = Math.max(x1, i); y1 = Math.max(y1, j) }
+    caseGlyphe = { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }
+  }
+  const k = caseGlyphe
+  const src = document.createElement('canvas'); src.width = k.w; src.height = k.h
+  const sx = src.getContext('2d'); sx.font = '160px Mono'; sx.fillStyle = couleur; sx.fillText(g, 10 - k.x0, 160 - k.y0)
+  c = document.createElement('canvas'); c.width = w; c.height = h
+  const cx = c.getContext('2d'); cx.imageSmoothingEnabled = true; cx.drawImage(src, 0, 0, w, h)
+  atlas.set(cle, c)
+  return c
+}
+
+/* ---------- couleurs ---------- */
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const enHex = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('')
+function rampe(trio, i) {
+  // ombre → couleur → clair, en 6 crans (une palette courte, comme un vrai terminal)
+  const q = Math.round(clamp(i, 0, 1) * 6) / 6
+  const [o, b, c] = trio.map(hex)
+  const r = q < .72 ? o.map((v, k) => mix(v, b[k], q / .72)) : b.map((v, k) => mix(v, c[k], (q - .72) / .28))
+  return enHex(r)
+}
+let THEME = 'sombre', MODE = 'couleur', HUMEUR = 'repos'
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+
+/* ---------- le rendu d'un perso dans un canvas ---------- */
+const LUMIERE = norm(V(-.42, .55, .75))
+class Rendu {
+  constructor(cv, id, o) { this.cv = cv; this.id = id; this.p = PERSOS[id]; this.cols = o.cols; this.gros = o.gros; this.dim = false; this.tour = -1 }
+  dimensionner() {
+    const r = this.cv.getBoundingClientRect(), dpr = devicePixelRatio || 1
+    this.W = Math.round(r.width * dpr); this.H = Math.round(r.height * dpr)
+    this.cv.width = this.W; this.cv.height = this.H
+    this.cw = Math.floor(this.W / this.cols); this.ch = this.cw * 2
+    this.rows = Math.floor(this.H / this.ch)
+    this.ox = Math.floor((this.W - this.cw * this.cols) / 2); this.oy = Math.floor((this.H - this.ch * this.rows) / 2)
+    this.dim = true
+  }
+  dessiner(t) {
+    if (!this.dim) this.dimensionner()
+    const a = pose(HUMEUR, t)
+    if (this.tour >= 0) { const u = (t - this.tour) / 1.4; if (u < 1) a.yaw += u * u * (3 - 2 * u) * Math.PI * 2; else this.tour = -1 }
+    const P = this.p, cadre = this.gros ? P.gros : P.cadre
+    const ctx = this.cv.getContext('2d')
+    ctx.clearRect(0, 0, this.W, this.H)
+    const pas = cadre.demi * 2 / this.cols
+    const encre = MODE === 'encre', clair = THEME === 'clair'
+    const fondCoul = css('--bg'), humeurC = css('--' + HUMEUR)
+    const trioEncre = clair ? ['#0B0C0E', '#3A3550', '#9A96AC'] : ['#24222E', '#9C97B8', '#F4F1FF']
+    for (let j = 0; j < this.rows; j++) {
+      for (let i = 0; i < this.cols; i++) {
+        const x = (i + .5 - this.cols / 2) * pas
+        const y = cadre.y - (j + .5 - this.rows / 2) * pas * 2
+        // rayon orthographique depuis l'avant
+        let z = 2.4, hit = null
+        for (let k = 0; k < 48; k++) {
+          const q = versModele([x, y, z], a)
+          const r = P.sdf(q, a)
+          if (r.d < .004) { hit = { q, m: r.m, z }; break }
+          z -= Math.max(r.d, .006)
+          if (z < -2.4) break
+        }
+        if (!hit) continue
+        // normale par différences, ramenée dans le monde
+        const e = .01, q = hit.q
+        const n0 = norm([
+          P.sdf([q[0] + e, q[1], q[2]], a).d - P.sdf([q[0] - e, q[1], q[2]], a).d,
+          P.sdf([q[0], q[1] + e, q[2]], a).d - P.sdf([q[0], q[1] - e, q[2]], a).d,
+          P.sdf([q[0], q[1], q[2] + e], a).d - P.sdf([q[0], q[1], q[2] - e], a).d,
+        ])
+        const n = versMonde(n0, a)
+        const dif = Math.max(0, dot(n, LUMIERE))
+        const bordure = 1 - Math.max(0, n[2])
+        let lum = clamp(.3 + .7 * dif - .12 * bordure, 0, 1)
+
+        let g = RAMPE[Math.min(3, Math.floor(lum * 4.2))], coul
+        const zone = hit.m === 'corps' ? visage(P, q, a) : null
+        if (zone === 'oeil') { g = '█'; coul = clair ? (encre ? css('--panel') : '#1E1236') : '#14092A' }
+        else if (zone === 'reflet') { g = '█'; coul = '#FFFFFF' }
+        else if (zone === 'bouche') { g = '█'; coul = clair ? (encre ? css('--panel') : '#1E1236') : (encre ? '#14092A' : '#3A1650') }
+        else if (zone === 'joue') { g = '▓'; coul = encre ? humeurC : (clair ? '#F06A9C' : '#FF8DB8') }
+        else {
+          const trio = encre ? trioEncre : (P.couleurs[hit.m] || P.couleurs.corps)
+          if (clair) { lum = Math.max(lum, .42); g = RAMPE[Math.min(3, Math.floor(lum * 4.2))] }
+          coul = rampe(trio, lum)
+        }
+        // sur fond sombre l'œil est un creux : on peint d'abord le fond de la case
+        if (zone === 'oeil' && !clair) { ctx.fillStyle = fondCoul; ctx.fillRect(this.ox + i * this.cw, this.oy + j * this.ch, this.cw, this.ch); continue }
+        ctx.drawImage(glyphe(g, coul, this.cw, this.ch), this.ox + i * this.cw, this.oy + j * this.ch)
+      }
+    }
+  }
+}
+
+/* ---------- la page ---------- */
+const $ = s => document.querySelector(s)
+const rendus = []
+function construire() {
+  const sc = $('#scene')
+  for (const id of ['tako', 'nori', 'momo']) {
+    const el = document.createElement('div'); el.className = 'perso'
+    el.innerHTML = `<div class="nom"><b>${PERSOS[id].nom}</b><span>36 colonnes · en volume</span></div>
+      <canvas class="grand"></canvas>
+      <div class="petits">
+        <figure><canvas class="bulle"></canvas>bulle · 96 px</figure>
+        <figure><canvas class="portrait"></canvas>fil · 32 px</figure>
+      </div>`
+    sc.appendChild(el)
+    const g = new Rendu(el.querySelector('.grand'), id, { cols: 36 })
+    el.querySelector('.grand').addEventListener('click', () => { g.tour = performance.now() / 1000 })
+    rendus.push(g, new Rendu(el.querySelector('.bulle'), id, { cols: 20, gros: true }), new Rendu(el.querySelector('.portrait'), id, { cols: 10, gros: true }))
+  }
+  $('#humeurs').innerHTML = HUMEURS.map(h => `<span data-h="${h}" style="--c: var(--${h})" class="${h === HUMEUR ? 'on' : ''}">${NOMS_H[h]}</span>`).join('')
+  document.documentElement.style.setProperty('--c', `var(--${HUMEUR})`)
+}
+function bascule(sel, attr, f) {
+  $(sel).addEventListener('click', e => {
+    const s = e.target.closest('span'); if (!s) return
+    for (const x of $(sel).children) x.classList.toggle('on', x === s)
+    f(s.dataset[attr])
+  })
+}
+bascule('#humeurs', 'h', h => { HUMEUR = h; document.documentElement.style.setProperty('--c', `var(--${h})`) })
+bascule('#mode', 'm', m => { MODE = m })
+bascule('#theme', 't', t => { THEME = t; document.documentElement.classList.toggle('clair', t === 'clair') })
+
+// réglages par l'adresse, pour les captures : ?theme=clair&mode=encre&humeur=bosse&t=1.2
+const Q = new URLSearchParams(location.search)
+if (Q.get('humeur')) HUMEUR = Q.get('humeur')
+if (Q.get('mode')) MODE = Q.get('mode')
+if (Q.get('theme') === 'clair') { THEME = 'clair'; document.documentElement.classList.add('clair') }
+
+document.fonts.load('20px Mono').then(() => {
+  construire()
+  for (const [s, v] of [['#mode', MODE], ['#theme', THEME]]) for (const x of $(s).children) x.classList.toggle('on', Object.values(x.dataset)[0] === v)
+  const fige = Q.get('t')
+  const reduit = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let dernier = 0
+  function boucle(ms) {
+    requestAnimationFrame(boucle)
+    if (ms - dernier < 1000 / 24) return // 24 i/s, comme les vidéos
+    dernier = ms
+    const t = fige ? +fige : reduit ? 0 : ms / 1000
+    for (const r of rendus) r.dessiner(t)
+  }
+  requestAnimationFrame(boucle)
+})
+window.addEventListener('resize', () => rendus.forEach(r => r.dim = false))
+</script>
+</body>
+</html>

@@ -44,6 +44,8 @@ export default function Bulle(): JSX.Element {
   useEffect(() => poulpe.current?.humeur(humeur), [humeur])
 
   useEffect(() => {
+    // Le style (argile ou ASCII) : le dessin se refait seul quand il arrive ; le main recharge la bulle s'il change.
+    void window.api.etat().then((e) => { document.documentElement.dataset.style = e.reglages.style })
     if (MINI) {
       setEspece((PARAMS.get('espece') ?? 'poulpe') as Espece)
       return window.api.surMini((h, n) => {

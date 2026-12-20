@@ -1,4 +1,5 @@
 import type { Espece, Humeur } from '@shared/types'
+import { asciiPret, creerAscii, portraitAscii } from './ascii3d'
 import takoReposSrc from './assets/tako-argile-repos.webm'
 import takoEcouteSrc from './assets/tako-argile-ecoute.webm'
 import takoEcouteEntreeSrc from './assets/tako-argile-ecoute-entree.webm'
@@ -165,12 +166,36 @@ const ANIMES: Record<Espece, Anime> = {
   }
 }
 
-/** Plus rien à charger avant d'afficher : les portraits sont des PNG. Gardé pour `main.tsx`. */
-export const dessinsPrets = Promise.resolve()
+/** Le style ASCII (Réglages → Général → Style) : posé sur la racine par le panneau et la bulle. */
+const enAscii = (): boolean => document.documentElement.dataset.style === 'ascii'
+/** La police des persos ASCII, chargée avant d'afficher (les portraits en sont dessinés). */
+export const dessinsPrets = asciiPret
 /** Un portrait fixe de l'avatar dans son rond (fil, choix du compte) : le gros plan du repos. */
-export const portrait = (e: Espece): string => ANIMES[e].portrait
+export const portrait = (e: Espece): string => (enAscii() ? portraitAscii(e) : ANIMES[e].portrait)
 
+/**
+ * Le dessin d'un avatar, en argile ou en ASCII selon le style. Changer de style dans les réglages
+ * refait le dessin sur place : les vues qui l'ont créé (accueil, barre d'appel) n'ont rien à savoir.
+ */
 export function creerPoulpe2D(cv: HTMLCanvasElement, pose: Pose, depart: Humeur = 'repos', espece: Espece = 'poulpe'): Poulpe2D {
+  let humeur = depart, ascii = enAscii()
+  const faire = (): Poulpe2D => (ascii ? creerAscii(cv, pose, humeur, espece) : creerArgile(cv, pose, humeur, espece))
+  let dessin = faire()
+  const obs = new MutationObserver(() => {
+    if (enAscii() === ascii) return
+    ascii = !ascii
+    dessin.detruire()
+    cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height)
+    dessin = faire()
+  })
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-style'] })
+  return {
+    humeur: (h) => { humeur = h; dessin.humeur(h) },
+    detruire: () => { obs.disconnect(); dessin.detruire() }
+  }
+}
+
+function creerArgile(cv: HTMLCanvasElement, pose: Pose, depart: Humeur, espece: Espece): Poulpe2D {
   const A = ANIMES[espece]
   const reduit = matchMedia('(prefers-reduced-motion: reduce)').matches
   let humeur = depart

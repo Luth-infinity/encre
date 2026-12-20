@@ -218,9 +218,12 @@ export type Reglages = {
   modeleEleven: 'rapide' | 'naturel'
   /** La police de l'interface et des réponses. */
   police: Police
+  /** L'habillage : `argile` (avatars en argile, interface douce) ou `ascii` (tout en caractères de terminal). */
+  style: Style
 }
 
 export type Police = 'bricolage' | 'space' | 'inter'
+export type Style = 'argile' | 'ascii'
 
 /** `rapide` = Sonnet, `costaud` = Opus (`main/tri.ts`). */
 export type Niveau = 'rapide' | 'costaud'
