@@ -717,6 +717,7 @@ function brancher(): void {
     return p ? outils.outilsMachine(projets.racineDe(p).dossier) : []
   })
   ipcMain.handle('catalogue-outils', () => outils.CATALOGUE)
+  ipcMain.handle('capturer-fenetre', async (e) => (await e.sender.capturePage()).toDataURL())
   ipcMain.handle('retirer-outil', (_e, id: string, nom: string) => {
     const p = projets.trouver(id)
     return outils.retirerOutil(nom, p ? projets.racineDe(p).dossier : projets.racine())
@@ -1209,6 +1210,20 @@ async function verifier(dossier: string): Promise<void> {
     await attendre(1200)
     await capturer(nom)
     // La liste des polices, ouverte.
+    // ENCRE_VERIF_BASCULE=1 : la vague Argile ⇄ ASCII, prise en rafale (b-ascii-0…, b-argile-0…).
+    if (nom === '4-reglages' && process.env.ENCRE_VERIF_BASCULE) {
+      for (const vers of ['ascii', 'argile']) {
+        await js(`(() => { const b = [...document.querySelectorAll('.carte-choix')].find((x) => x.textContent.startsWith('${vers === 'ascii' ? 'ASCII' : 'Argile'}')); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })) })()`)
+        const f = lePanneau()!
+        f.webContents.setBackgroundThrottling(false)
+        for (let i = 0; i < 14; i++) {
+          writeFileSync(join(sortie, `b-${vers}-${i}.png`), (await f.webContents.capturePage()).toPNG())
+          await attendre(60)
+        }
+        await attendre(1500)
+        await capturer(`b-${vers}-fin`)
+      }
+    }
     if (nom === '4-reglages') {
       await js(`document.querySelector('.deroulant-tete')?.click()`)
       await attendre(500)

@@ -61,6 +61,8 @@ export const creerApi = (t: Transport) => ({
   surPlein: (cb: (plein: boolean) => void) => t.recevoir('plein', cb),
 
   reglages: (champs: Partial<Reglages>) => t.send('reglages', champs),
+  /** L'image de la fenêtre telle qu'elle est (data URL) : la bascule de style la garde par-dessus pendant la vague. */
+  capturerFenetre: (): Promise<string> => t.invoke('capturer-fenetre'),
   cleGroq: (cle: string | null): Promise<string | null> => t.invoke('cle-groq', cle),
   cleGemini: (cle: string | null): Promise<string | null> => t.invoke('cle-gemini', cle),
   cleEleven: (cle: string | null): Promise<string | null> => t.invoke('cle-eleven', cle),

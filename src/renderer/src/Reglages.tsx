@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { sortieDouce } from './lib/adoucir'
+import { basculerStyle } from './lib/bascule'
 import { avatarDe, AVATARS, DESCRIPTION_TAKO, VOIX, type ChoixModele, type Police, type Style, VOIX_GEMINI, type Compte, type Etat, type Projet, type Reglages as R, type VoixEleven, type VoixPerso } from '@shared/types'
 import { portrait } from './poulpe2d'
 import { Confirmer } from './Confirmer'
@@ -171,11 +172,11 @@ export type Onglet = 'general' | 'outils' | 'voix' | 'comptes'
 const ONGLETS: [Onglet, string][] = [['general', 'Général'], ['outils', 'Outils'], ['voix', 'Voix'], ['comptes', 'Comptes']]
 
 /** Des cartes à cocher (le modèle) : un rond, un titre, une ligne d'aide. */
-function Cartes<T extends string>({ options, actuel, choisir }: { options: [T, string, string][]; actuel: T; choisir: (id: T) => void }): JSX.Element {
+function Cartes<T extends string>({ options, actuel, choisir }: { options: [T, string, string][]; actuel: T; choisir: (id: T, e: React.MouseEvent) => void }): JSX.Element {
   return (
     <div className="cartes" role="radiogroup">
       {options.map(([id, nom, aide]) => (
-        <button key={id} type="button" role="radio" aria-checked={actuel === id} className={`carte-choix ${actuel === id ? 'on' : ''}`} onClick={() => choisir(id)}>
+        <button key={id} type="button" role="radio" aria-checked={actuel === id} className={`carte-choix ${actuel === id ? 'on' : ''}`} onClick={(e) => choisir(id, e)}>
           <i />
           <span><strong>{nom}</strong><small>{aide}</small></span>
         </button>
@@ -455,7 +456,7 @@ export default function Reglages({ etat, projet, racine, depart = 'general' }: {
           </section>
           <section>
             <h4>Style</h4>
-            <Cartes options={STYLES} actuel={r.style} choisir={(id) => poser({ style: id })} />
+            <Cartes options={STYLES} actuel={r.style} choisir={(id, e) => void basculerStyle(id, e.clientX, e.clientY, () => poser({ style: id }))} />
             <p className="aide">{r.style === 'ascii' ? `Tout s’écrit en caractères de terminal, ${qui.nom} compris. Mêmes boutons, mêmes couleurs d’humeur.` : 'Le style d’origine. Change aussitôt, et revient quand tu veux.'}</p>
           </section>
           <section>

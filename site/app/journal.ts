@@ -21,6 +21,17 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.7',
+    date: '2026-12-21',
+    titre: 'Passer d’un style à l’autre',
+    texte: 'Changer de style ne se fait plus d’un coup : une vague part de ton clic et redessine l’interface sous tes yeux.',
+    points: [
+      'Vers l’ASCII, l’interface se numérise : un front de caractères la traverse et les textes se décodent à son passage.',
+      'Vers l’argile, les caractères s’épaississent en blocs, puis fondent en petits points.',
+      'Si ton ordinateur demande moins d’animations, le style change simplement, sans vague.'
+    ]
+  },
+  {
     version: '0.8.6',
     date: '2026-12-20',
     titre: 'Des compagnons ASCII plus expressifs',

@@ -1000,3 +1000,6 @@ html[data-web] .panneau { inset: 0; border-radius: 0; box-shadow: none; }
 /* Le champ du chat porte déjà son cadre : le texte lui-même ne s'encadre pas une seconde fois. */
 :root[data-style=ascii] .saisie textarea:focus, :root[data-style=ascii] .saisie textarea:focus-visible { outline: none; box-shadow: none !important; }
 :root[data-style=ascii] ::-webkit-scrollbar-thumb { border-radius: 0 !important; }
+
+/* Bascule Argile ⇄ ASCII (lib/bascule.ts) : l'image de l'ancien style, puis la vague par-dessus. */
+.bascule-photo, .bascule-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9999; pointer-events: none; }
