@@ -471,6 +471,27 @@ export default function Reglages({ etat, projet, racine, depart = 'general' }: {
               : <ChoixPolice actuelle={r.police} choisir={(id) => poser({ police: id })} phrase={`${qui.nom} range tes idées en un clin d’œil.`} />}
           </section>
           <section>
+            <h4>Musique pour bosser</h4>
+            <Bascule
+              on={r.musique}
+              changer={(v) => poser({ musique: v })}
+              titre="Jouer de la musique calme"
+              aide={`Un petit lecteur sous ${qui.nom} enchaîne dix morceaux composés pour Encre, en boucle.`}
+            />
+            {r.musique && (
+              <label className="volume-musique">
+                <span>Volume</span>
+                <input
+                  type="range" min={0} max={100} step={5} value={Math.round(r.volumeMusique * 100)}
+                  aria-label="Volume de la musique"
+                  onChange={(e) => poser({ volumeMusique: Number(e.target.value) / 100 })}
+                />
+                <small>{Math.round(r.volumeMusique * 100)} %</small>
+              </label>
+            )}
+            {r.musique && <p className="aide">Sur le lecteur : la molette règle aussi le volume, et le glisser déplace {qui.nom}.</p>}
+          </section>
+          <section>
             <h4>Démarrage</h4>
             <Bascule on={r.demarrage} changer={(v) => poser({ demarrage: v })} titre={`Lancer Encre avec ${OS}`} />
           </section>

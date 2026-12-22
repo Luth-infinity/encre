@@ -62,3 +62,17 @@ export const Coche = (): JSX.Element => (
     <path d="m5 12 5 5L20 7" />
   </Svg>
 )
+
+/** Commandes de la musique, pleines : le lecteur sous la bulle et l'en-tête du plein écran. */
+const Plein = ({ children }: { children: React.ReactNode }): JSX.Element => (
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden>{children}</svg>
+)
+export const Lecture = (): JSX.Element => (
+  <Plein><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5z" /></Plein>
+)
+export const Pause = (): JSX.Element => (
+  <Plein><rect x="4" y="3" width="2.6" height="10" rx="1" /><rect x="9.4" y="3" width="2.6" height="10" rx="1" /></Plein>
+)
+export const Suivant = (): JSX.Element => (
+  <Plein><path d="M3 3.6v8.8a.5.5 0 0 0 .8.4l6.2-4.4a.5.5 0 0 0 0-.8L3.8 3.2a.5.5 0 0 0-.8.4z" /><rect x="11" y="3" width="2.2" height="10" rx="1" /></Plein>
+)

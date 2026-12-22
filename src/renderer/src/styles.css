@@ -29,6 +29,22 @@ body { font-family: var(--f-ui); font-size: 14px; line-height: 1.5; color: var(-
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
+/* ─── Lecteur de musique (sous la bulle) ───
+   Même noir que le disque de la bulle, quel que soit le thème : les deux vont ensemble.
+   La barre fine dit où en est le morceau (ou le volume, le temps d'un coup de molette). */
+.lecteur { position: absolute; inset: 4px 6px; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 999px; background: #0B0C0E; color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.16); cursor: grab; font-family: var(--f-ui); }
+.lecteur:active { cursor: grabbing; }
+.lecteur button { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 50%; background: transparent; color: #fff; }
+.lecteur button:hover { background: rgba(255,255,255,.14); }
+.lecteur button:active { transform: scale(.9); }
+.lecteur button:focus-visible { outline-color: #fff; }
+.lecteur svg { width: 14px; height: 14px; fill: currentColor; }
+.lecteur .titre { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
+.lecteur .titre strong { font-size: 12px; font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lecteur .titre i { display: block; height: 2px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; }
+.lecteur .titre b { display: block; height: 100%; background: #B7A6F5; transition: width .25s linear; }
+.lecteur:not(.joue) .titre strong { color: rgba(255,255,255,.7); }
+
 /* ─── Bulle ─── */
 .bulle { position: absolute; inset: 18px; border-radius: 50%; background: #0B0C0E; cursor: grab; transition: --mood .9s; }
 .bulle:active { cursor: grabbing; }
@@ -773,6 +789,14 @@ header .actions { margin-left: auto; }
 .retour { display: inline-flex; align-items: center; gap: 4px; height: 32px; max-width: 150px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); font: inherit; font-size: 12.5px; font-weight: 600; }
 .retour span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .retour:hover { background: var(--canvas); color: var(--ink); }
+/* La musique en plein écran : même gabarit que « ← » et « en cours », le titre en gris quand c'est en pause. */
+.musique-entete { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px; margin-right: 4px; border-radius: 10px; color: var(--soft); font-size: 12.5px; font-weight: 600; }
+.musique-entete button { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; }
+.musique-entete button:hover { background: var(--canvas); color: var(--ink); }
+.musique-entete button:active { transform: scale(.92); }
+.musique-entete .titre { max-width: 130px; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.musique-entete.joue { color: var(--ink); }
+.musique-entete.joue .jouer { color: var(--lav-fort); }
 .palette.derniers { top: 50%; translate: -50% -50%; width: min(420px, calc(100% - 20px)); }
 
 /* ─── Réglette sous le champ (27/11) : compte, autorisations, modèle, limites ─── */
@@ -1003,3 +1027,8 @@ html[data-web] .panneau { inset: 0; border-radius: 0; box-shadow: none; }
 
 /* Bascule Argile ⇄ ASCII (lib/bascule.ts) : l'image de l'ancien style, puis la vague par-dessus. */
 .bascule-photo, .bascule-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9999; pointer-events: none; }
+
+/* Réglages → Musique pour bosser : le volume, sur une ligne. */
+.volume-musique { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
+.volume-musique input { flex: 1; accent-color: var(--lav-fort); }
+.volume-musique small { min-width: 40px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; }

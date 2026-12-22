@@ -1,13 +1,14 @@
 import './avant'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, Tray } from 'electron'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { VOIX, VOIX_GEMINI, type Etat, type Cite, type Evenement, type Humeur, type Mode, type PieceJointe, type Reglages, type Reponse, type VoixEleven } from '@shared/types'
+import type { CommandeMusique, EtatMusique } from '@shared/api'
 import * as agent from './agent'
 import * as comptes from './comptes'
 import { etatClaude, noterConnexion, reprendrePathDuShell } from './claude'
 import {
-  aTous, basculerPanneau, basculerPlein, cacherPanneau, compteDeMini, creerBulle, fermerPanneau, creerPanneau, deplacerBulle, laBulle, lePanneau, lesMinis, menuBulle, ouvrirPanneau, poserMinis, rangerBulle, suivreEcrans
+  aTous, basculerPanneau, basculerPlein, cacherPanneau, compteDeMini, creerBulle, fermerPanneau, creerPanneau, deplacerBulle, laBulle, leLecteur, lePanneau, lesMinis, poserLecteur, menuBulle, ouvrirPanneau, poserMinis, rangerBulle, suivreEcrans
 } from './fenetres'
 import * as fils from './fils'
 import { journal } from './journal'
@@ -543,7 +544,9 @@ function brancher(): void {
     if ('demarrage' in reste) appliquerDemarrage(r)
     if ('voix' in reste) void prechaufferAttentes({ voix: r.voix, dossier: '' })
     // La bulle et les mini-bulles ne suivent pas l'état : rechargées, elles relisent le style.
-    if ('style' in reste) for (const f of [laBulle(), ...lesMinis()]) f?.webContents.reload()
+    if ('style' in reste) for (const f of [laBulle(), ...lesMinis(), leLecteur()]) f?.webContents.reload()
+    if ('musique' in reste) poserLecteur(r.musique)
+    if ('volumeMusique' in reste) leLecteur()?.webContents.send('musique-volume', r.volumeMusique)
     publierEtat()
   })
   // La clé Gemini : enregistrée, Tako passe à une voix Gemini ; retirée, il revient à Edge.
@@ -779,6 +782,11 @@ function brancher(): void {
   })
   ipcMain.on('bulle-deplacer', (_e, dx: number, dy: number) => deplacerBulle(dx, dy))
   ipcMain.on('bulle-lacher', () => rangerBulle())
+  // La musique joue dans la fenêtre du lecteur, cachée en plein écran : le main relaie entre elle et le panneau.
+  let musique: EtatMusique | null = null
+  ipcMain.on('musique-etat', (_e, m: EtatMusique) => { musique = m; lePanneau()?.webContents.send('musique-etat', m) })
+  ipcMain.handle('musique-lire', () => musique)
+  ipcMain.on('musique-commande', (_e, c: CommandeMusique) => leLecteur()?.webContents.send('musique-commande', c))
   ipcMain.on('bulle-menu', (e) => {
     // Le menu s'ouvre sur la bulle cliquée, grande ou mini.
     const b = BrowserWindow.fromWebContents(e.sender) ?? laBulle()
@@ -817,6 +825,7 @@ void app.whenReady().then(() => {
   outils.remonterDesSujets()
   if (process.env.ENCRE_ICONE) return void icone(process.env.ENCRE_ICONE)
   creerBulle()
+  poserLecteur(reglages.reglages().musique)
   suivreEcrans()
   creerPanneau()
   poserIcone()
@@ -976,6 +985,83 @@ async function verifier(dossier: string): Promise<void> {
     } finally {
       comptes.retirer(momo)
     }
+    return app.quit()
+  }
+  // ENCRE_VERIF_LECTEUR=1 : la musique pour bosser. La bulle est posée tout en bas : elle doit remonter
+  // pour laisser le lecteur dans l'écran. Puis la lecture avance, suivant, molette, pause, et Réglages.
+  if (process.env.ENCRE_VERIF_LECTEUR) {
+    cacherPanneau()
+    const b = laBulle()!
+    const zone = screen.getDisplayNearestPoint({ x: b.getBounds().x, y: b.getBounds().y }).workArea
+    b.setBounds({ ...b.getBounds(), y: zone.y + zone.height - 132 })
+    reglages.modifier({ musique: true, volumeMusique: 0.4 })
+    poserLecteur(true)
+    publierEtat()
+    await attendre(5000)
+    const l = leLecteur()
+    const lb = l?.getBounds()
+    journal(`verif lecteur : bulle ${JSON.stringify(laBulle()!.getBounds())}, lecteur ${JSON.stringify(lb)}, bas de l'écran ${zone.y + zone.height} → ${lb && lb.y + lb.height <= zone.y + zone.height ? 'ok' : 'DÉBORDE'}`)
+    const lire = (): Promise<unknown> | undefined => l?.webContents.executeJavaScript(
+      `JSON.stringify({ piste: JSON.parse(localStorage.getItem('musique') ?? '{}').piste, titre: document.querySelector('.lecteur strong')?.textContent, joue: document.querySelector('.lecteur')?.classList.contains('joue'), barre: document.querySelector('.lecteur .titre b')?.style.width })`)
+    const photo = async (f: BrowserWindow | null, fichier: string): Promise<void> => {
+      if (!f) return
+      for (let i = 0; i < 6; i++) {
+        try { f.webContents.invalidate(); await attendre(250); writeFileSync(join(sortie, fichier), (await f.webContents.capturePage()).toPNG()); return } catch { await attendre(500) }
+      }
+      journal(`verif lecteur : ${fichier} non capturée`)
+    }
+    journal(`verif lecteur départ : ${await lire()}`)
+    // Fondu enchaîné : on saute à 9 s de la fin ; au milieu, les deux morceaux jouent, puis seul le suivant reste.
+    const pistesAudio = (): Promise<unknown> | undefined => l?.webContents.executeJavaScript(
+      `JSON.stringify((window.lecteurAudios ?? []).map((a) => ({ lit: !a.paused, volume: Math.round(a.volume * 1000) / 1000, t: Math.round(a.currentTime) })))`)
+    await l?.webContents.executeJavaScript(`(() => { const a = (window.lecteurAudios ?? []).find((x) => !x.paused); if (a) a.currentTime = a.duration - 9 })()`)
+    await attendre(5000)
+    journal(`verif lecteur fondu enchaîné (milieu) : ${await lire()} ${await pistesAudio()}`)
+    await attendre(7000)
+    journal(`verif lecteur fondu enchaîné (après) : ${await lire()} ${await pistesAudio()}`)
+    await photo(l, 'l1-lecteur.png')
+    await photo(laBulle(), 'l1-bulle.png')
+    await l?.webContents.executeJavaScript(`document.querySelector('.lecteur .suivant').click()`)
+    await attendre(2500)
+    journal(`verif lecteur suivant : ${await lire()}`)
+    await l?.webContents.executeJavaScript(`document.querySelector('.lecteur').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))`)
+    await attendre(300)
+    journal(`verif lecteur molette : ${await lire()}`)
+    await photo(l, 'l2-volume.png')
+    await attendre(1500)
+    journal(`verif lecteur volume gardé : ${reglages.reglages().volumeMusique}`)
+    await l?.webContents.executeJavaScript(`document.querySelector('.lecteur .jouer').click()`)
+    await attendre(1000)
+    journal(`verif lecteur pause : ${await lire()}`)
+    await photo(l, 'l3-pause.png')
+    journal(`verif lecteur avant panneau : bulle ${JSON.stringify(laBulle()!.getBounds())}`)
+    ouvrirPanneau()
+    await attendre(1500)
+    await js(`document.querySelector('[data-vue=reglages]')?.click()`)
+    await attendre(1200)
+    await js(`document.querySelector('.volume-musique')?.scrollIntoView({ block: 'center' })`)
+    await attendre(400)
+    await capturer('l4-reglages')
+    journal(`verif lecteur après réglages : bulle ${JSON.stringify(laBulle()!.getBounds())}`)
+    // Plein écran : la pilule se cache avec la bulle, l'en-tête la commande.
+    await js(`document.querySelector('[data-vue=reglages]')?.click()`)
+    await attendre(600)
+    await js(`document.querySelector('[data-action=plein]')?.click()`)
+    await attendre(1500)
+    const entete = (): Promise<string> => js(`JSON.stringify({ texte: document.querySelector('.musique-entete .titre')?.textContent ?? null, joue: document.querySelector('.musique-entete')?.classList.contains('joue') })`) as Promise<string>
+    journal(`verif lecteur plein : lecteur ${leLecteur()?.isVisible() ? 'visible' : 'caché'}, en-tête ${await entete()}`)
+    await capturer('l5-plein')
+    await js(`document.querySelector('.musique-entete .jouer')?.click()`)
+    await attendre(1000)
+    journal(`verif lecteur plein relance : lecteur ${await lire()}, en-tête ${await entete()}`)
+    await js(`document.querySelector('.musique-entete .suivant')?.click()`)
+    await attendre(1000)
+    journal(`verif lecteur plein suivant : lecteur ${await lire()}, en-tête ${await entete()}`)
+    await capturer('l6-plein-joue')
+    reglages.modifier({ musique: false })
+    poserLecteur(false)
+    await attendre(800)
+    journal(`verif lecteur coupé : ${leLecteur() ? 'encore là' : 'parti'}, bulle ${JSON.stringify(laBulle()!.getBounds())}`)
     return app.quit()
   }
   // ENCRE_VERIF_MD=<fichier .md> : une réponse d'exemple dans le fil, capturée

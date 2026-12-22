@@ -49,5 +49,8 @@ export function poserMinis(): void {}
 export function placerMinis(): void {}
 export const compteDeMini = (): null => null
 export const lesMinis = (): never[] => []
+// Pas de lecteur de musique sans bureau : le navigateur du téléphone n'a pas de bulle où le poser.
+export const leLecteur = (): null => null
+export function poserLecteur(): void {}
 export function veillerBulle(): void {}
 export const aTous = (canal: string, ...args: unknown[]): void => diffuser(canal, ...args)

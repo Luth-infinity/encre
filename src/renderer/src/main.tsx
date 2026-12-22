@@ -10,6 +10,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import './styles.css'
 import Bulle from './Bulle'
 import Panneau from './Panneau'
+import Lecteur from './Lecteur'
 import { avatarDe, type Humeur } from '@shared/types'
 import { creerPoulpe } from './poulpe'
 import { dessinsPrets } from './poulpe2d'
@@ -27,11 +28,11 @@ function Icone(): JSX.Element {
   return <div className="icone-app"><canvas ref={canvas} /></div>
 }
 
-// Une seule page, trois usages : `?vue=bulle`, `?vue=panneau`, `?vue=icone`.
+// Une seule page, quatre usages : `?vue=bulle`, `?vue=panneau`, `?vue=lecteur` (musique), `?vue=icone`.
 const vue = new URLSearchParams(location.search).get('vue')
 document.documentElement.dataset.vue = vue ?? 'panneau'
 
 // Quelques millisecondes : les dessins des avatars d'abord, sinon un portrait pouvait rester noir.
 void dessinsPrets.then(() => ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <React.StrictMode>{vue === 'bulle' ? <Bulle /> : vue === 'icone' ? <Icone /> : <Panneau />}</React.StrictMode>
+  <React.StrictMode>{vue === 'bulle' ? <Bulle /> : vue === 'lecteur' ? <Lecteur /> : vue === 'icone' ? <Icone /> : <Panneau />}</React.StrictMode>
 ))

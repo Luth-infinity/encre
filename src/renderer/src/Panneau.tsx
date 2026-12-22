@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, Fragment } from 'react'
 import { appliquer, AVATARS, avatarDe, type Bloc, type Cite, type Diff, type Etat, type Fenetre, type Humeur, type Limites, type Outil, type PieceJointe, type Projet, type Reponse } from '@shared/types'
 import Accueil, { Creature, EnAttente } from './Accueil'
 import Appel from './Appel'
-import { Agrandir, Chevron, Micro, Prise, Reduire, Roue } from './icones'
+import { Agrandir, Chevron, Lecture, Micro, Pause, Prise, Reduire, Roue, Suivant } from './icones'
+import { AMBIANCE } from './musique'
 import type { Veille } from './lib/veille'
 import { useParole } from './lib/parole'
 import { Markdown } from './markdown'
@@ -515,6 +516,29 @@ function Jauges({ limites, compte, court }: { limites: Limites | null; compte?: 
   )
 }
 
+/**
+ * La musique pour bosser dans l'en-tête du plein écran : la pilule sous la
+ * bulle s'y cache avec elle, il faut pouvoir couper ou passer un morceau sans
+ * revenir à la bulle. Le son reste dans la fenêtre du lecteur ; on la commande.
+ */
+function MusiqueEntete(): JSX.Element | null {
+  const [m, setM] = useState<{ piste: number; joue: boolean } | null>(null)
+  useEffect(() => {
+    void window.api.musiqueLire().then((e) => e && setM(e))
+    return window.api.surMusiqueEtat(setM)
+  }, [])
+  if (!m) return null
+  return (
+    <div className={`musique-entete ${m.joue ? 'joue' : ''}`} title="Musique pour bosser">
+      <button type="button" className="jouer" aria-label={m.joue ? 'Mettre la musique en pause' : 'Relancer la musique'} onClick={() => window.api.musiqueCommande('basculer')}>
+        {m.joue ? <Pause /> : <Lecture />}
+      </button>
+      <span className="titre">{AMBIANCE}</span>
+      <button type="button" className="suivant" aria-label="Morceau suivant" onClick={() => window.api.musiqueCommande('suivant')}><Suivant /></button>
+    </div>
+  )
+}
+
 /** La limite pleine qui bloque, et quand elle se libère. */
 function limitePleine(l: Limites | null): string | null {
   if (!l) return null
@@ -889,6 +913,7 @@ export default function Panneau(): JSX.Element {
           {plein && !titre && <kbd className="raccourci">{RACCOURCI}</kbd>}
         </button>}
         <div className="actions">
+          {plein && etat?.reglages.musique && <MusiqueEntete />}
           {ailleurs.length > 0 && !accueil && (
             <button type="button" className={`autres ${attendent ? 'attend' : ''}`} onClick={() => setPalette(true)}
               title={`Tako travaille aussi sur ${ailleurs.map((p) => (p.libre ? 'Libre' : p.nom)).join(', ')}`}>

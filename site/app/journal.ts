@@ -21,6 +21,20 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.8',
+    date: '2026-12-22',
+    titre: 'De la musique pour bosser',
+    texte: 'Encre peut jouer une musique calme pendant que tu travailles : dix morceaux originaux, une ambiance froide et feutrée, dans un petit lecteur sous la bulle.',
+    points: [
+      'À activer dans Réglages → Général : « Jouer de la musique calme ».',
+      'Un petit lecteur sous la bulle : lecture, pause, morceau suivant, et la molette pour le volume.',
+      'Les morceaux s’enchaînent en fondu, sans blanc ni coupure ; pause et reprise aussi.',
+      'En plein écran, les commandes passent dans l’en-tête et la musique continue.',
+      'Morceaux composés pour Encre, sans aucune reprise.'
+    ],
+    majeure: true
+  },
+  {
     version: '0.8.7',
     date: '2026-12-21',
     titre: 'Passer d’un style à l’autre',

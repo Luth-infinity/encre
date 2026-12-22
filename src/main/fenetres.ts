@@ -22,7 +22,7 @@ const vivante = (f: BrowserWindow | null): BrowserWindow | null => (f && !f.isDe
 export const laBulle = (): BrowserWindow | null => vivante(bulle)
 export const lePanneau = (): BrowserWindow | null => vivante(panneau)
 
-function charger(f: BrowserWindow, vue: 'bulle' | 'panneau', extra: Record<string, string> = {}): void {
+function charger(f: BrowserWindow, vue: 'bulle' | 'panneau' | 'lecteur', extra: Record<string, string> = {}): void {
   const query = { vue, ...extra }
   if (is.dev && process.env.ELECTRON_RENDERER_URL) void f.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${new URLSearchParams(query)}`)
   else void f.loadFile(join(__dirname, '../renderer/index.html'), { query })
@@ -119,7 +119,7 @@ export function reparerBulle(fort: boolean): void {
   if (!b.isVisible()) { journal('bulle : trouvée cachée, ramenée'); b.showInactive() }
   const [x, y] = b.getPosition()
   const zone = screen.getDisplayNearestPoint({ x: x + TAILLE_BULLE / 2, y: y + TAILLE_BULLE / 2 }).workArea
-  if (x < zone.x || y < zone.y || x + TAILLE_BULLE > zone.x + zone.width || y + TAILLE_BULLE > zone.y + zone.height) {
+  if (x < zone.x || y < zone.y || x + TAILLE_BULLE > zone.x + zone.width || y + TAILLE_BULLE + placeSous() > zone.y + zone.height) {
     journal('bulle : hors de l’écran, ramenée')
     rangerBulle()
   }
@@ -127,12 +127,12 @@ export function reparerBulle(fort: boolean): void {
   if (fort || !b.isAlwaysOnTop()) b.setAlwaysOnTop(true, 'floating')
   // Pas pendant un menu d'Encre ni quand le panneau a la main : la bulle passerait par-dessus le menu.
   if (process.platform === 'win32' && !menuOuvert && !lePanneau()?.isFocused()) b.moveTop()
-  for (const m of minis.values()) {
-    if (m.fenetre.isDestroyed()) continue
-    if (m.fenetre.isMinimized()) m.fenetre.restore()
-    if (!m.fenetre.isVisible()) m.fenetre.showInactive()
-    if (fort || !m.fenetre.isAlwaysOnTop()) m.fenetre.setAlwaysOnTop(true, 'floating')
-    if (process.platform === 'win32' && !menuOuvert && !lePanneau()?.isFocused()) m.fenetre.moveTop()
+  for (const f of [...lesMinis(), leLecteur()]) {
+    if (!f) continue
+    if (f.isMinimized()) f.restore()
+    if (!f.isVisible()) f.showInactive()
+    if (fort || !f.isAlwaysOnTop()) f.setAlwaysOnTop(true, 'floating')
+    if (process.platform === 'win32' && !menuOuvert && !lePanneau()?.isFocused()) f.moveTop()
   }
   placerMinis()
 }
@@ -303,7 +303,8 @@ export function rangerBulle(): void {
   // getDisplayNearestPoint ramène sur l'écran le plus proche, même si l'ancien a disparu.
   const zone = screen.getDisplayNearestPoint({ x: x + TAILLE_BULLE / 2, y: y + TAILLE_BULLE / 2 }).workArea
   const nx = Math.min(Math.max(zone.x, x), zone.x + zone.width - TAILLE_BULLE)
-  const ny = Math.min(Math.max(zone.y, y), zone.y + zone.height - TAILLE_BULLE)
+  // Avec le lecteur de musique dessous, la bulle remonte d'autant : il reste toujours dans l'écran.
+  const ny = Math.min(Math.max(zone.y, y), zone.y + zone.height - TAILLE_BULLE - placeSous())
   poserBulle(b, nx, ny)
   placerMinis()
   if (lePanneau()?.isVisible()) placer()
@@ -384,6 +385,7 @@ export function poserMinis(voulues: Mini[]): void {
  * pas la place en haut de l'écran (bulle posée tout en haut).
  */
 export function placerMinis(): void {
+  placerLecteur()
   const b = laBulle()
   if (!b || !minis.size) return
   const [bx, by] = b.getPosition()
@@ -401,7 +403,8 @@ export function placerMinis(): void {
   let i = 0
   for (const m of minis.values()) {
     if (m.fenetre.isDestroyed()) continue
-    const rond = enHaut ? premier - i * pas : basRond + anneau + ECART_MINI + anneauMini + i * pas
+    // En dessous, elles passent après le lecteur de musique s'il est là.
+    const rond = enHaut ? premier - i * pas : basRond + anneau + ECART_MINI + anneauMini + (leLecteur() ? LECTEUR.hauteur : 0) + i * pas
     const y = rond - marge
     m.fenetre.setBounds({ x, y: Math.round(y), width: TAILLE_MINI, height: TAILLE_MINI })
     i++
@@ -411,10 +414,58 @@ export function placerMinis(): void {
 /** Les mini-bulles vivent avec la grande : cachées en plein écran, revenues avec elle. */
 function montrerMinis(oui: boolean): void {
   minisVisibles = oui
+  const l = leLecteur()
+  if (l) { if (oui) l.showInactive(); else l.hide() }
   for (const m of minis.values()) {
     if (m.fenetre.isDestroyed()) continue
     if (oui) m.fenetre.showInactive()
     else m.fenetre.hide()
   }
   if (oui) placerMinis()
+}
+
+/**
+ * Le lecteur de « Musique pour bosser » (Réglages → Général) : une pilule
+ * centrée sous la bulle, qui la suit, se cache avec elle en plein écran et ne
+ * prend jamais le focus. La musique continue quand il est caché (fenêtre non
+ * ralentie). La bulle remonte juste assez pour qu'il tienne dans l'écran.
+ */
+export const LECTEUR = { largeur: 188, hauteur: 40 }
+/** Le haut du lecteur, sous le bas de la fenêtre de la bulle : l’anneau finit ~10 px plus haut, ~8 px d’air (mesuré en capture). */
+const SOUS_BULLE = -6
+let lecteur: BrowserWindow | null = null
+export const leLecteur = (): BrowserWindow | null => vivante(lecteur)
+/** Ce que le lecteur prend sous la fenêtre de la bulle. */
+const placeSous = (): number => (leLecteur() ? LECTEUR.hauteur + SOUS_BULLE : 0)
+
+export function poserLecteur(oui: boolean): void {
+  if (!oui) {
+    const l = leLecteur()
+    lecteur = null
+    l?.close()
+    placerMinis()
+    return
+  }
+  if (leLecteur()) return
+  const f = new BrowserWindow({
+    width: LECTEUR.largeur, height: LECTEUR.hauteur, frame: false, transparent: true, resizable: false, maximizable: false,
+    skipTaskbar: true, hasShadow: false, focusable: false, alwaysOnTop: true, show: false, title: 'Encre',
+    acceptFirstMouse: true, webPreferences: { ...preferences, backgroundThrottling: false }
+  })
+  lecteur = f
+  f.setAlwaysOnTop(true, 'floating')
+  surTousLesBureaux(f)
+  f.once('ready-to-show', () => { if (minisVisibles && laBulle()?.isVisible() && !f.isDestroyed()) f.showInactive() })
+  f.on('minimize', () => setTimeout(() => { if (!f.isDestroyed()) f.restore() }, 100))
+  f.webContents.on('render-process-gone', () => { if (!f.isDestroyed()) f.webContents.reload() })
+  f.on('closed', () => { if (lecteur === f) lecteur = null })
+  charger(f, 'lecteur')
+  rangerBulle()
+}
+
+function placerLecteur(): void {
+  const b = laBulle(), l = leLecteur()
+  if (!b || !l) return
+  const [bx, by] = b.getPosition()
+  l.setBounds({ x: Math.round(bx + (TAILLE_BULLE - LECTEUR.largeur) / 2), y: Math.round(by + TAILLE_BULLE + SOUS_BULLE), width: LECTEUR.largeur, height: LECTEUR.hauteur })
 }

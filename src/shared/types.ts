@@ -220,6 +220,10 @@ export type Reglages = {
   police: Police
   /** L'habillage : `argile` (avatars en argile, interface douce) ou `ascii` (tout en caractères de terminal). */
   style: Style
+  /** « Musique pour bosser » : un petit lecteur sous la bulle joue les morceaux d'Encre en boucle. */
+  musique: boolean
+  /** Volume de la musique, de 0 à 1. */
+  volumeMusique: number
 }
 
 export type Police = 'bricolage' | 'space' | 'inter'

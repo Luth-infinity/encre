@@ -7,6 +7,9 @@ import type {
  * ordinateur, un WebSocket quand le cœur tourne sans écran (téléphone).
  * La table des méthodes est écrite une seule fois, ici.
  */
+export type EtatMusique = { piste: number; joue: boolean }
+export type CommandeMusique = 'basculer' | 'suivant'
+
 export interface Transport {
   invoke: (canal: string, ...args: unknown[]) => Promise<any>
   send: (canal: string, ...args: unknown[]) => void
@@ -112,6 +115,16 @@ export const creerApi = (t: Transport) => ({
   retirerCompte: (id: string) => t.send('compte-retirer', id),
   /** L'avatar d'un compte (`AVATARS`) : apparence, nom et ton de la bulle. */
   choisirAvatar: (id: string, avatar: string) => t.send('compte-avatar', id, avatar),
+
+  /** Le lecteur de musique : le volume a changé (Réglages, ou molette sur le lecteur). */
+  surMusiqueVolume: (cb: (v: number) => void) => t.recevoir('musique-volume', cb),
+  /** Le lecteur dit où il en est (morceau, lecture) ; le panneau le suit pour l'en-tête du plein écran. */
+  musiqueEtat: (m: EtatMusique) => t.send('musique-etat', m),
+  musiqueLire: (): Promise<EtatMusique | null> => t.invoke('musique-lire'),
+  surMusiqueEtat: (cb: (m: EtatMusique) => void) => t.recevoir('musique-etat', cb),
+  /** L'en-tête du plein écran commande le lecteur caché. */
+  musiqueCommande: (c: CommandeMusique) => t.send('musique-commande', c),
+  surMusiqueCommande: (cb: (c: CommandeMusique) => void) => t.recevoir('musique-commande', cb),
 
   bulleClic: () => t.send('bulle-clic'),
   bulleDeplacer: (dx: number, dy: number) => t.send('bulle-deplacer', dx, dy),
