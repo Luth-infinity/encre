@@ -415,7 +415,10 @@ export function placerMinis(): void {
 function montrerMinis(oui: boolean): void {
   minisVisibles = oui
   const l = leLecteur()
-  if (l) { if (oui) l.showInactive(); else l.hide() }
+  // Le lecteur n'est jamais caché, seulement rendu invisible et traversé par la souris : sous Windows,
+  // une fenêtre sans focus cachée puis remontrée perd la sous-fenêtre où Chromium reçoit la souris, et
+  // la fenêtre racine jette alors chaque appui (vu le 22/12 : pause et suivant morts après un plein écran).
+  if (l) { l.setOpacity(oui ? 1 : 0); l.setIgnoreMouseEvents(!oui) }
   for (const m of minis.values()) {
     if (m.fenetre.isDestroyed()) continue
     if (oui) m.fenetre.showInactive()
@@ -455,7 +458,13 @@ export function poserLecteur(oui: boolean): void {
   lecteur = f
   f.setAlwaysOnTop(true, 'floating')
   surTousLesBureaux(f)
-  f.once('ready-to-show', () => { if (minisVisibles && laBulle()?.isVisible() && !f.isDestroyed()) f.showInactive() })
+  f.once('ready-to-show', () => {
+    if (f.isDestroyed()) return
+    // Toujours montré, invisible si le plein écran a la main (voir `montrerMinis`).
+    f.setOpacity(minisVisibles ? 1 : 0)
+    f.setIgnoreMouseEvents(!minisVisibles)
+    f.showInactive()
+  })
   f.on('minimize', () => setTimeout(() => { if (!f.isDestroyed()) f.restore() }, 100))
   f.webContents.on('render-process-gone', () => { if (!f.isDestroyed()) f.webContents.reload() })
   f.on('closed', () => { if (lecteur === f) lecteur = null })

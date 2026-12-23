@@ -21,6 +21,17 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.8.9',
+    date: '2026-12-23',
+    titre: 'Le lecteur répond au clic',
+    texte: 'Après un passage en plein écran, les boutons du petit lecteur de musique ne réagissaient plus. Pause et morceau suivant marchent à nouveau, quoi qu’il arrive.',
+    points: [
+      'Pause, lecture et suivant répondent au clic, y compris après le plein écran.',
+      'Le glisser du lecteur pour déplacer la bulle marche de nouveau.',
+      'Plus besoin d’éteindre puis rallumer la musique pour s’en sortir.'
+    ]
+  },
+  {
     version: '0.8.8',
     date: '2026-12-22',
     titre: 'De la musique pour bosser',

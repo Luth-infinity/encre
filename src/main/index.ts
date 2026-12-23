@@ -993,7 +993,8 @@ async function verifier(dossier: string): Promise<void> {
     cacherPanneau()
     const b = laBulle()!
     const zone = screen.getDisplayNearestPoint({ x: b.getBounds().x, y: b.getBounds().y }).workArea
-    b.setBounds({ ...b.getBounds(), y: zone.y + zone.height - 132 })
+    // À gauche : loin de la bulle de l'Encre qui tourne, sinon les clics système tomberaient sur son lecteur.
+    b.setBounds({ ...b.getBounds(), x: zone.x + 300, y: zone.y + zone.height - 132 })
     reglages.modifier({ musique: true, volumeMusique: 0.4 })
     poserLecteur(true)
     publierEtat()
@@ -1021,9 +1022,51 @@ async function verifier(dossier: string): Promise<void> {
     journal(`verif lecteur fondu enchaîné (après) : ${await lire()} ${await pistesAudio()}`)
     await photo(l, 'l1-lecteur.png')
     await photo(laBulle(), 'l1-bulle.png')
-    await l?.webContents.executeJavaScript(`document.querySelector('.lecteur .suivant').click()`)
+    // Un vrai clic de souris (appui puis relâché), pas un .click() en JavaScript : c'est le chemin réel.
+    const cliquer = async (sel: string): Promise<void> => {
+      const r = await l?.webContents.executeJavaScript(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] })()`) as [number, number]
+      if (!r) return
+      const [x, y] = r
+      l!.webContents.sendInputEvent({ type: 'mouseMove', x, y })
+      l!.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 })
+      await attendre(80)
+      l!.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 })
+    }
+    await cliquer('.lecteur .jouer')
+    await attendre(1000)
+    journal(`verif lecteur vrai clic pause : ${await lire()}`)
+    await cliquer('.lecteur .jouer')
+    await attendre(1000)
+    journal(`verif lecteur vrai clic reprise : ${await lire()}`)
+    await cliquer('.lecteur .suivant')
     await attendre(2500)
     journal(`verif lecteur suivant : ${await lire()}`)
+    // La souris de Windows elle-même : `sendInputEvent` entre directement dans la page et passe à côté de ce
+    // que Windows fait d'une fenêtre qui ne prend pas le focus (chez Lucas, ces clics-là ne marchaient pas).
+    // Le main ne doit pas attendre PowerShell en synchrone : il traiterait les messages de la fenêtre après coup.
+    const clicsSysteme = async (quand: string): Promise<void> => {
+      if (process.platform !== 'win32' || !l) return
+      const { execFile } = await import('child_process')
+      await l.webContents.executeJavaScript(`(() => { if (window.vus) return; window.vus = []; for (const t of ['pointerover', 'pointerout', 'pointermove', 'pointerdown', 'pointerup', 'click']) document.addEventListener(t, (e) => { const n = t + ':' + (e.target.closest?.('button')?.className ?? e.target.className ?? '-'); if (window.vus.at(-1) !== n) window.vus.push(n) }, true) })()`)
+      const vus = (): Promise<string> => l.webContents.executeJavaScript('JSON.stringify(window.vus.splice(0))') as Promise<string>
+      const clic = async (sel: string): Promise<string> => {
+        const [x, y] = await l.webContents.executeJavaScript(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`) as [number, number]
+        const lb2 = l.getBounds()
+        const ech = screen.getDisplayMatching(lb2).scaleFactor
+        const px = Math.round((lb2.x + x) * ech), py = Math.round((lb2.y + y) * ech)
+        const ps = `Add-Type 'using System; using System.Runtime.InteropServices; public class M { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); public struct POINT { public int X, Y; } }'; [M]::SetProcessDPIAware() | Out-Null; [M]::SetCursorPos(${px}, ${py}) | Out-Null; Start-Sleep -Milliseconds 500; $p = New-Object M+POINT; $p.X = ${px}; $p.Y = ${py}; $h = [M]::WindowFromPoint($p); $c = New-Object System.Text.StringBuilder 256; [M]::GetClassName($h, $c, 256) | Out-Null; Write-Output "$h $c"; [M]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80; [M]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)`
+        const sous = await new Promise<string>((ok) => execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, (_e, out) => ok(String(out).trim())))
+        await attendre(1200)
+        return `sous le curseur ${sous} (lecteur ${l.getNativeWindowHandle().readUInt32LE(0)})`
+      }
+      for (const [nom, sel] of [['pause', '.lecteur .jouer'], ['reprise', '.lecteur .jouer'], ['suivant', '.lecteur .suivant']]) {
+        const sous = await clic(sel)
+        journal(`verif lecteur clic système ${quand} ${nom} : ${await lire()} événements ${await vus()} ${sous}`)
+      }
+    }
+    // Le cas de tous les jours : on écrit dans le panneau, il a le focus, puis on clique sur la pilule.
+    if (process.env.ENCRE_VERIF_PANNEAU) { ouvrirPanneau(); await attendre(1500); lePanneau()?.focus(); await attendre(500) }
+    await clicsSysteme('au départ')
     await l?.webContents.executeJavaScript(`document.querySelector('.lecteur').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))`)
     await attendre(300)
     journal(`verif lecteur molette : ${await lire()}`)
@@ -1049,7 +1092,7 @@ async function verifier(dossier: string): Promise<void> {
     await js(`document.querySelector('[data-action=plein]')?.click()`)
     await attendre(1500)
     const entete = (): Promise<string> => js(`JSON.stringify({ texte: document.querySelector('.musique-entete .titre')?.textContent ?? null, joue: document.querySelector('.musique-entete')?.classList.contains('joue') })`) as Promise<string>
-    journal(`verif lecteur plein : lecteur ${leLecteur()?.isVisible() ? 'visible' : 'caché'}, en-tête ${await entete()}`)
+    journal(`verif lecteur plein : lecteur ${leLecteur()?.getOpacity() ? 'visible' : 'invisible'}, en-tête ${await entete()}`)
     await capturer('l5-plein')
     await js(`document.querySelector('.musique-entete .jouer')?.click()`)
     await attendre(1000)
@@ -1058,6 +1101,13 @@ async function verifier(dossier: string): Promise<void> {
     await attendre(1000)
     journal(`verif lecteur plein suivant : lecteur ${await lire()}, en-tête ${await entete()}`)
     await capturer('l6-plein-joue')
+    // Retour du plein écran : la pilule a été cachée puis remontrée. Ses clics doivent toujours passer.
+    await js(`document.querySelector('[data-action=plein]')?.click()`)
+    await attendre(1500)
+    if (process.env.ENCRE_VERIF_PANNEAU) { lePanneau()?.focus() } else cacherPanneau()
+    await attendre(1000)
+    journal(`verif lecteur après plein : lecteur ${leLecteur()?.getOpacity() ? 'visible' : 'invisible'}`)
+    await clicsSysteme('après plein')
     reglages.modifier({ musique: false })
     poserLecteur(false)
     await attendre(800)
