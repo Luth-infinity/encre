@@ -12,6 +12,7 @@ import {
 } from './fenetres'
 import * as fils from './fils'
 import { journal } from './journal'
+import { mettreAJourClaude, surveillerClaude } from './maj-claude'
 import * as outils from './outils'
 import * as projets from './projets'
 import * as reglages from './reglages'
@@ -847,6 +848,8 @@ void app.whenReady().then(() => {
     menuNotif()
     publierEtat()
   })
+  if (process.env.ENCRE_VERIF_MAJ_CLAUDE) void mettreAJourClaude()
+  if (!process.env.ENCRE_VERIF) surveillerClaude(agent.occupe)
   if (process.env.ENCRE_VERIF) void verifier(process.env.ENCRE_VERIF)
 })
 

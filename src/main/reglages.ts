@@ -12,7 +12,7 @@ import { avatarActif, avatarDu } from './comptes'
 
 type Stock = Omit<Reglages, 'cleGroq' | 'cleGemini' | 'cleEleven'>
 
-const DEFAUT: Stock = { voix: VOIX[0].id, voixPerso: [], veille: false, suite: true, demarrage: true, modele: 'auto', modeleEleven: 'rapide', voixAvatars: {}, police: 'bricolage', style: 'argile', musique: false, volumeMusique: 0.5 }
+const DEFAUT: Stock = { voix: VOIX[0].id, voixPerso: [], veille: false, suite: true, demarrage: true, majClaude: true, modele: 'auto', modeleEleven: 'rapide', voixAvatars: {}, police: 'bricolage', style: 'argile', musique: false, volumeMusique: 0.5 }
 
 const fichier = (): string => join(app.getPath('userData'), 'reglages.json')
 

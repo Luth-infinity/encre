@@ -21,6 +21,17 @@ export type Entree = {
 
 export const JOURNAL: Entree[] = [
   {
+    version: '0.9.0',
+    date: '2026-12-23',
+    titre: 'Les nouveaux modèles arrivent tout seuls',
+    texte: 'Encre garde maintenant ton Claude Code à jour. Quand un nouveau modèle de Claude sort, tu en profites sans rien installer toi-même.',
+    points: [
+      'La mise à jour se fait pendant tes pauses, jamais pendant que Claude travaille.',
+      'Un message envoyé à ce moment-là attend qu’elle se termine, puis part tout seul.',
+      'Pour la couper : Réglages → Général → « Le garder à jour ».'
+    ]
+  },
+  {
     version: '0.8.9',
     date: '2026-12-23',
     titre: 'Le lecteur répond au clic',

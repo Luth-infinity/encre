@@ -212,6 +212,8 @@ export type Reglages = {
   suite: boolean
   /** Lancer Encre à l'ouverture de session Windows. */
   demarrage: boolean
+  /** Mettre à jour le Claude Code de la machine pendant les pauses : les nouveaux modèles arrivent avec lui. */
+  majClaude: boolean
   /** Le modèle : trié selon la demande, imposé, ou celui de Claude Code. */
   modele: ChoixModele
   /** Modèle ElevenLabs : `rapide` = Flash v2.5 (0,5 crédit/car.), `naturel` = Multilingual v2 (1 crédit/car., meilleur français). */

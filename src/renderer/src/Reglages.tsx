@@ -453,6 +453,14 @@ export default function Reglages({ etat, projet, racine, depart = 'general' }: {
             {etat.claude.installe && !etat.claude.connecte && (
               <p className="aide">Connexion expirée : « Se connecter » dans l’onglet Comptes.</p>
             )}
+            {etat.claude.installe && !window.api.web && (
+              <Bascule
+                on={r.majClaude}
+                changer={(v) => poser({ majClaude: v })}
+                titre="Le garder à jour"
+                aide="Les nouveaux modèles de Claude arrivent avec ses mises à jour. Encre les installe pendant tes pauses."
+              />
+            )}
           </section>
           <section>
             <h4>Style</h4>

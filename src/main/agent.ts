@@ -10,6 +10,7 @@ import { cheminClaude, noterConnexion } from './claude'
 import { actif, avatarDu, compteDu, dossierDu, rapatrierSession } from './comptes'
 import * as fils from './fils'
 import { journal } from './journal'
+import { attendreMajClaude } from './maj-claude'
 import { CATALOGUE, connecterOutil, envDuProjet, serveursDuProjet } from './outils'
 import * as projets from './projets'
 import { reglages } from './reglages'
@@ -144,9 +145,13 @@ const MODES: Record<Mode, PermissionMode> = { demander: 'default', modifs: 'acce
 type Tour = { q: Query; abort: AbortController; glisser: (m: SDKUserMessage) => boolean; demandes: Set<string> }
 const tours = new Map<string, Tour>()
 const enAttente = new Map<string, (r: Reponse) => void>()
+/** Les fils dont le message attend la fin d'une mise à jour de Claude Code : un second message se range derrière. */
+const preparations = new Set<string>()
 
 /** Sans projet : un tour tourne-t-il quelque part ? */
-export const enCours = (projet?: string): boolean => (projet ? tours.has(projet) : tours.size > 0)
+export const enCours = (projet?: string): boolean => (projet ? tours.has(projet) || preparations.has(projet) : tours.size + preparations.size > 0)
+/** Un tour ou un rangement se sert de Claude Code : ce n'est pas le moment de le remplacer. */
+export const occupe = (): boolean => enCours() || rangements.size > 0
 /** Les projets qui travaillent en ce moment. */
 export const projetsEnCours = (): string[] => [...tours.keys()]
 
@@ -421,8 +426,11 @@ function compteDe(projet: Projet): string {
 }
 
 export async function envoyer(projet: Projet, texte: string, sortie: Sortie, options: Options = {}): Promise<void> {
-  if (tours.has(projet.id)) return
+  if (enCours(projet.id)) return
   clearTimeout(minuteurs.get(projet.id))
+  preparations.add(projet.id)
+  sortie.humeur('reflechit')
+  await attendreMajClaude().finally(() => preparations.delete(projet.id))
   // Encre range la session de ce projet en ce moment : on attend ses notes.
   const rangement = rangements.get(projet.id)
   if (rangement) {
